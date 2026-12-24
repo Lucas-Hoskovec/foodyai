@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Search, UserCheck, UserPlus, X } from 'lucide-react'
 import { api, type AuthUser } from '@/lib/api'
 import type { FriendRequestItem, SocialUser } from '@/lib/types'
+import { useI18n } from '@/lib/i18n'
 import { Avatar } from './Avatar'
 import { GlassCard } from './GlassCard'
 
@@ -30,6 +31,7 @@ export function SearchUsersModal({
   onOpenProfile,
   onClose,
 }: SearchUsersModalProps) {
+  const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Result[]>([])
   const [pending, setPending] = useState<Set<number>>(new Set())
@@ -50,7 +52,7 @@ export function SearchUsersModal({
         const users = await api.socialSearchUsers(term)
         if (alive) setResults(users)
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : 'Search failed')
+        if (alive) setError(err instanceof Error ? err.message : t('search.failed'))
       } finally {
         if (alive) setBusy(false)
       }
@@ -59,7 +61,7 @@ export function SearchUsersModal({
       alive = false
       window.clearTimeout(timer)
     }
-  }, [query])
+  }, [query, t])
 
   const incomingRequestFor = (userId: number) => requests.find((r) => r.user.id === userId)
 
@@ -77,19 +79,19 @@ export function SearchUsersModal({
       await onSend(user.id)
       setPending((prev) => new Set(prev).add(user.id))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send request')
+      setError(err instanceof Error ? err.message : t('search.sendFailed'))
     }
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Find people">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('search.findTitle')}>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
       <div className="glass-strong flex max-h-[82%] w-full max-w-sm flex-col overflow-hidden rounded-3xl shadow-[var(--shadow-glass)]">
         <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-          <h2 className="flex-1 text-[18px] font-bold">Find people</h2>
+          <h2 className="flex-1 text-[18px] font-bold">{t('search.findTitle')}</h2>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t('common.close')}
             onClick={onClose}
             className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-ink/[0.06] text-ink-soft"
           >
@@ -104,7 +106,7 @@ export function SearchUsersModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search users by username…"
+              placeholder={t('search.placeholder')}
               className="h-8 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
               autoFocus
             />
@@ -115,7 +117,7 @@ export function SearchUsersModal({
           {requests.length > 0 && (
             <section className="mb-4">
               <h3 className="px-2 pb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">
-                Friend requests ({requests.length})
+                {t('search.requestsCount', { n: requests.length })}
               </h3>
               <div className="flex flex-col gap-2">
                 {requests.map((r) => (
@@ -126,7 +128,7 @@ export function SearchUsersModal({
                     </button>
                     <button
                       type="button"
-                      aria-label="Accept"
+                      aria-label={t('friends.accept')}
                       onClick={() => onAccept(r.id)}
                       className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-ink text-white"
                     >
@@ -134,7 +136,7 @@ export function SearchUsersModal({
                     </button>
                     <button
                       type="button"
-                      aria-label="Decline"
+                      aria-label={t('friends.decline')}
                       onClick={() => onDecline(r.id)}
                       className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-ink/[0.06] text-ink-soft"
                     >
@@ -154,7 +156,7 @@ export function SearchUsersModal({
                 <span className="h-5 w-5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" />
               </div>
             ) : results.length === 0 ? (
-              <p className="px-2 py-8 text-center text-[13px] text-ink-faint">No users match “{query.trim()}”.</p>
+              <p className="px-2 py-8 text-center text-[13px] text-ink-faint">{t('search.noMatch', { query: query.trim() })}</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {results.map((user) => {
@@ -189,7 +191,7 @@ export function SearchUsersModal({
               </div>
             )
           ) : (
-            <p className="px-2 py-6 text-center text-[13px] text-ink-faint">Search by username to find and add friends.</p>
+            <p className="px-2 py-6 text-center text-[13px] text-ink-faint">{t('search.hint')}</p>
           )}
         </div>
       </div>

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ArrowLeft, ChefHat, Eye, EyeOff, Loader2, ShieldCheck, X } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard'
 import { cn } from '@/lib/utils'
-import { SECURITY_QUESTIONS } from '@/lib/securityQuestions'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 type Route =
   | { name: 'login' }
@@ -24,11 +24,25 @@ export function AuthScreen({
   onRegister: (username: string, password: string, question: string, answer: string) => Promise<unknown>
   initial?: 'login' | 'register'
 }) {
+  const { t } = useI18n()
   const [route, setRoute] = useState<Route>(
     initial === 'register' ? { name: 'register-credentials' } : { name: 'login' },
   )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const subtitleKey =
+    route.name === 'login'
+      ? 'auth.loginSubtitle'
+      : route.name === 'register-credentials'
+        ? 'auth.registerSubtitle'
+        : route.name === 'register-security'
+          ? 'auth.securitySubtitle'
+          : route.name === 'forgot-username'
+            ? 'auth.forgotUsernameSubtitle'
+            : route.name === 'forgot-answer'
+              ? 'auth.forgotAnswerSubtitle'
+              : 'auth.forgotNewSubtitle'
 
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-surface text-ink no-scrollbar">
@@ -39,7 +53,7 @@ export function AuthScreen({
           ) : (
             <button
               type="button"
-              aria-label="Back"
+              aria-label={t('common.back')}
               onClick={() => setRoute(backRoute(route))}
               className="pressable glass-strong flex h-10 w-10 items-center justify-center rounded-full text-ink-soft"
             >
@@ -48,7 +62,7 @@ export function AuthScreen({
           )}
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t('common.close')}
             onClick={onClose}
             className="pressable glass-strong flex h-10 w-10 items-center justify-center rounded-full text-ink-soft"
           >
@@ -61,10 +75,14 @@ export function AuthScreen({
             <ChefHat className="h-8 w-8 text-ink" strokeWidth={1.5} />
           </div>
           <h1 className="mt-5 text-center text-[30px] font-bold tracking-tight">
-            {route.name === 'login' ? 'Foody AI' : route.name.includes('register') ? 'Create account' : 'Reset password'}
+            {route.name === 'login'
+              ? t('common.appName')
+              : route.name.includes('register')
+                ? t('common.createAccount')
+                : t('auth.resetPassword')}
           </h1>
           <p className="mt-2 max-w-[280px] text-center text-[15px] leading-relaxed text-ink-soft">
-            {subtitle(route)}
+            {t(subtitleKey)}
           </p>
 
           <GlassCard strong className="mt-8 w-full max-w-[360px] px-5 py-6">
@@ -87,7 +105,7 @@ export function AuthScreen({
                   try {
                     await onLogin(username, password)
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Something went wrong')
+                    setError(err instanceof Error ? err.message : t('fallback.somethingWentWrong'))
                   } finally {
                     setBusy(false)
                   }
@@ -118,7 +136,7 @@ export function AuthScreen({
                   try {
                     await onRegister(route.username, route.password, question, answer)
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Something went wrong')
+                    setError(err instanceof Error ? err.message : t('fallback.somethingWentWrong'))
                   } finally {
                     setBusy(false)
                   }
@@ -139,7 +157,7 @@ export function AuthScreen({
                     const question = await api.forgot(username)
                     setRoute({ name: 'forgot-answer', username, question })
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Something went wrong')
+                    setError(err instanceof Error ? err.message : t('fallback.somethingWentWrong'))
                   } finally {
                     setBusy(false)
                   }
@@ -168,11 +186,11 @@ export function AuthScreen({
                 onResetError={() => setError(null)}
                 onSubmit={async (newPassword, confirmPassword) => {
                   if (newPassword.length < 8) {
-                    setError('New password must be at least 8 characters')
+                    setError(t('auth.passwordTooShort'))
                     return
                   }
                   if (newPassword !== confirmPassword) {
-                    setError('The two passwords do not match')
+                    setError(t('auth.passwordMismatch'))
                     return
                   }
                   setBusy(true)
@@ -181,7 +199,7 @@ export function AuthScreen({
                     await api.reset(route.username, route.answer, newPassword)
                     setRoute({ name: 'login' })
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Something went wrong')
+                    setError(err instanceof Error ? err.message : t('fallback.somethingWentWrong'))
                   } finally {
                     setBusy(false)
                   }
@@ -192,7 +210,7 @@ export function AuthScreen({
           </GlassCard>
 
           <p className="mt-6 max-w-[300px] text-center text-[12px] leading-relaxed text-ink-faint">
-            Your recipes, saved dishes, and taste profile are stored per account and visible only to you.
+            {t('auth.privacyNote')}
           </p>
         </div>
       </div>
@@ -216,23 +234,6 @@ function backRoute(route: Route): Route {
   }
 }
 
-function subtitle(route: Route): string {
-  switch (route.name) {
-    case 'login':
-      return 'Welcome back. Sign in to pick up your recipes and taste profile.'
-    case 'register-credentials':
-      return 'Create an account so your recipes follow you to any device.'
-    case 'register-security':
-      return 'Tell us one more thing about you…'
-    case 'forgot-username':
-      return 'Forgot your password? Enter your username to get started.'
-    case 'forgot-answer':
-      return 'Answer your security question to continue.'
-    case 'forgot-new':
-      return 'Set a new password you’ll remember this time.'
-  }
-}
-
 function LoginStep({
   error,
   busy,
@@ -248,26 +249,27 @@ function LoginStep({
   onCreate: () => void
   onSubmit: (username: string, password: string) => void
 }) {
+  const { t } = useI18n()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   return (
     <>
-      <Field label="Username">
+      <Field label={t('auth.username')}>
         <input
           type="text"
           value={username}
           autoComplete="username"
           onChange={(e) => { setUsername(e.target.value); onResetError() }}
-          placeholder="e.g. foodie_anna"
+          placeholder={t('auth.usernamePlaceholder')}
           className="input"
         />
       </Field>
-      <Field label="Password">
+      <Field label={t('auth.password')}>
         <PasswordInput
           value={password}
           show={show}
-          placeholder="Your password"
+          placeholder={t('auth.yourPassword')}
           autoComplete="current-password"
           onChange={(v) => { setPassword(v); onResetError() }}
           onToggle={() => setShow((s) => !s)}
@@ -280,13 +282,13 @@ function LoginStep({
         onClick={() => onForgot()}
         className="pressable mt-3 self-start text-[13px] font-medium text-ink/70 hover:text-ink"
       >
-        Forgot password?
+        {t('auth.forgotPassword')}
       </button>
 
       {error && <ErrorBox message={error} />}
 
       <SubmitButton
-        label="Sign in"
+        label={t('common.signIn')}
         busy={busy}
         disabled={!username.trim() || !password}
         onClick={() => onSubmit(username.trim(), password)}
@@ -297,7 +299,7 @@ function LoginStep({
         onClick={onCreate}
         className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink"
       >
-        Don’t have an account? <span className="text-ink underline">Create one</span>
+        {t('auth.noAccount')} <span className="text-ink underline">{t('auth.createOne')}</span>
       </button>
     </>
   )
@@ -316,26 +318,27 @@ function CredentialsStep({
   onSubmit: (username: string, password: string) => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   return (
     <>
-      <Field label="Username">
+      <Field label={t('auth.username')}>
         <input
           type="text"
           value={username}
           autoComplete="username"
           onChange={(e) => { setUsername(e.target.value); onResetError() }}
-          placeholder="e.g. foodie_anna"
+          placeholder={t('auth.usernamePlaceholder')}
           className="input"
         />
       </Field>
-      <Field label="Password">
+      <Field label={t('auth.password')}>
         <PasswordInput
           value={password}
           show={show}
-          placeholder="At least 8 characters"
+          placeholder={t('auth.atLeast8')}
           autoComplete="new-password"
           onChange={(v) => { setPassword(v); onResetError() }}
           onToggle={() => setShow((s) => !s)}
@@ -343,13 +346,13 @@ function CredentialsStep({
       </Field>
       {error && <ErrorBox message={error} />}
       <SubmitButton
-        label="Continue"
+        label={t('common.continue')}
         busy={busy}
         disabled={!username.trim() || password.length < 8}
         onClick={() => onSubmit(username.trim(), password)}
       />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
-        Back to sign in
+        {t('auth.backToSignIn')}
       </button>
     </>
   )
@@ -368,33 +371,34 @@ function SecurityStep({
   onSubmit: (question: string, answer: string) => void
   onBack: () => void
 }) {
-  const [question, setQuestion] = useState(SECURITY_QUESTIONS[0])
+  const { t, securityQuestions } = useI18n()
+  const [question, setQuestion] = useState(securityQuestions[0])
   const [answer, setAnswer] = useState('')
   return (
     <>
       <div className="flex items-start gap-2.5 rounded-xl bg-ink/[0.04] px-4 py-3">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" />
         <p className="text-[13px] leading-snug text-ink-soft">
-          Tell us one more thing about you. This is how you’ll get back in if you ever forget your password.
+          {t('auth.securityHint')}
         </p>
       </div>
-      <Field label="Security question">
+      <Field label={t('auth.securityQuestion')}>
         <select
           value={question}
           onChange={(e) => { setQuestion(e.target.value); onResetError() }}
           className="input"
         >
-          {SECURITY_QUESTIONS.map((q) => (
+          {securityQuestions.map((q) => (
             <option key={q} value={q}>{q}</option>
           ))}
         </select>
       </Field>
-      <Field label="Your answer">
+      <Field label={t('auth.yourAnswer')}>
         <input
           type="text"
           value={answer}
           onChange={(e) => { setAnswer(e.target.value); onResetError() }}
-          placeholder="Type your answer"
+          placeholder={t('auth.answerPlaceholder')}
           className="input"
           onKeyDown={(e) => {
             if (e.key === 'Enter') onSubmit(question, answer.trim())
@@ -403,13 +407,13 @@ function SecurityStep({
       </Field>
       {error && <ErrorBox message={error} />}
       <SubmitButton
-        label="Create account"
+        label={t('common.createAccount')}
         busy={busy}
         disabled={!answer.trim()}
         onClick={() => onSubmit(question, answer.trim())}
       />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
-        Back
+        {t('common.back')}
       </button>
     </>
   )
@@ -428,16 +432,17 @@ function UsernameStep({
   onSubmit: (username: string) => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const [username, setUsername] = useState('')
   return (
     <>
-      <Field label="Username">
+      <Field label={t('auth.username')}>
         <input
           type="text"
           value={username}
           autoComplete="username"
           onChange={(e) => { setUsername(e.target.value); onResetError() }}
-          placeholder="e.g. foodie_anna"
+          placeholder={t('auth.usernamePlaceholder')}
           className="input"
           onKeyDown={(e) => {
             if (e.key === 'Enter') onSubmit(username.trim())
@@ -445,9 +450,9 @@ function UsernameStep({
         />
       </Field>
       {error && <ErrorBox message={error} />}
-      <SubmitButton label="Continue" busy={busy} disabled={!username.trim()} onClick={() => onSubmit(username.trim())} />
+      <SubmitButton label={t('common.continue')} busy={busy} disabled={!username.trim()} onClick={() => onSubmit(username.trim())} />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
-        Back to sign in
+        {t('auth.backToSignIn')}
       </button>
     </>
   )
@@ -468,18 +473,19 @@ function AnswerStep({
   onSubmit: (answer: string) => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const [answer, setAnswer] = useState('')
   return (
     <>
-      <Field label="Security question">
+      <Field label={t('auth.securityQuestion')}>
         <input type="text" value={question} readOnly className="input text-ink-soft" />
       </Field>
-      <Field label="Your answer">
+      <Field label={t('auth.yourAnswer')}>
         <input
           type="text"
           value={answer}
           onChange={(e) => { setAnswer(e.target.value); onResetError() }}
-          placeholder="Type your answer"
+          placeholder={t('auth.answerPlaceholder')}
           className="input"
           onKeyDown={(e) => {
             if (e.key === 'Enter') onSubmit(answer.trim())
@@ -487,9 +493,9 @@ function AnswerStep({
         />
       </Field>
       {error && <ErrorBox message={error} />}
-      <SubmitButton label="Continue" busy={busy} disabled={!answer.trim()} onClick={() => onSubmit(answer.trim())} />
+      <SubmitButton label={t('common.continue')} busy={busy} disabled={!answer.trim()} onClick={() => onSubmit(answer.trim())} />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
-        Back
+        {t('common.back')}
       </button>
     </>
   )
@@ -508,22 +514,23 @@ function NewPasswordStep({
   onSubmit: (newPassword: string, confirmPassword: string) => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [show, setShow] = useState(false)
   return (
     <>
-      <Field label="New password">
+      <Field label={t('auth.newPassword')}>
         <PasswordInput
           value={newPassword}
           show={show}
-          placeholder="At least 8 characters"
+          placeholder={t('auth.atLeast8')}
           autoComplete="new-password"
           onChange={(v) => { setNewPassword(v); onResetError() }}
           onToggle={() => setShow((s) => !s)}
         />
       </Field>
-      <Field label="Confirm new password">
+      <Field label={t('auth.confirmPassword')}>
         <input
           type={show ? 'text' : 'password'}
           value={confirmPassword}
@@ -532,19 +539,19 @@ function NewPasswordStep({
           onKeyDown={(e) => {
             if (e.key === 'Enter') onSubmit(newPassword, confirmPassword)
           }}
-          placeholder="Re-enter the new password"
+          placeholder={t('auth.confirmPasswordPlaceholder')}
           className="input"
         />
       </Field>
       {error && <ErrorBox message={error} />}
       <SubmitButton
-        label="Update password"
+        label={t('auth.updatePassword')}
         busy={busy}
         disabled={!newPassword || !confirmPassword}
         onClick={() => onSubmit(newPassword, confirmPassword)}
       />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
-        Back
+        {t('common.back')}
       </button>
     </>
   )
@@ -576,6 +583,7 @@ function PasswordInput({
   onToggle: () => void
   onEnter?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="relative">
       <input
@@ -592,7 +600,7 @@ function PasswordInput({
       <button
         type="button"
         onClick={onToggle}
-        aria-label={show ? 'Hide password' : 'Show password'}
+        aria-label={show ? t('common.hidePassword') : t('common.showPassword')}
         className="pressable absolute inset-y-0 right-1 flex w-10 items-center justify-center text-ink-faint hover:text-ink"
       >
         {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}

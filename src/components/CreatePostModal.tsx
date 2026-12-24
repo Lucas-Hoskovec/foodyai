@@ -3,6 +3,7 @@ import { Camera, ImagePlus, RotateCcw, Send, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Post, Recipe } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { RecipePicker } from './RecipePicker'
 
 interface CreatePostModalProps {
@@ -13,6 +14,7 @@ interface CreatePostModalProps {
 }
 
 export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePostModalProps) {
+  const { t } = useI18n()
   const [picking, setPicking] = useState(false)
   const [recipe, setRecipe] = useState<Recipe | null>(null)
   const [title, setTitle] = useState('')
@@ -36,7 +38,7 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
       const path = await api.socialUploadImage(file)
       setImage(path)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed')
+      setError(err instanceof Error ? err.message : t('post.uploadFailed'))
     } finally {
       setBusy(false)
     }
@@ -57,21 +59,21 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
       onCreated(post)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not publish')
+      setError(err instanceof Error ? err.message : t('post.publishFailed'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Create post">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('post.newTitle')}>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
       <div className="glass-strong relative w-full max-w-sm overflow-hidden rounded-3xl shadow-[var(--shadow-glass)]">
         <div className="flex items-center justify-between px-5 pt-4">
-          <h2 className="text-[18px] font-bold">New post</h2>
+          <h2 className="text-[18px] font-bold">{t('post.newTitle')}</h2>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t('common.close')}
             onClick={onClose}
             className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-ink/[0.06] text-ink-soft"
           >
@@ -94,9 +96,9 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
             )}
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold text-ink">
-                {recipe ? recipe.title : 'Choose a saved recipe'}
+                {recipe ? recipe.title : t('post.chooseSaved')}
               </span>
-              <span className="block text-[12px] text-ink-soft">Picture + recipe from saved or history</span>
+              <span className="block text-[12px] text-ink-soft">{t('post.pictureRecipeHint')}</span>
             </span>
           </button>
 
@@ -108,7 +110,7 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
               className="pressable inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/60 px-3 py-1.5 text-[12px] font-medium text-ink/70"
             >
               <Camera className="h-3.5 w-3.5" />
-              {image && image !== recipe?.image ? 'Change photo' : 'Add photo'}
+              {image && image !== recipe?.image ? t('post.changePhoto') : t('post.addPhoto')}
             </button>
             {recipe && image !== recipe.image && (
               <button
@@ -118,7 +120,7 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
                 className="pressable inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/60 px-3 py-1.5 text-[12px] font-medium text-ink/70"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Use recipe photo
+                {t('post.useRecipePhoto')}
               </button>
             )}
             <input
@@ -137,14 +139,14 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title"
+            placeholder={t('post.title')}
             maxLength={120}
             className="input"
           />
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe your dish…"
+            placeholder={t('post.describe')}
             maxLength={500}
             rows={3}
             className="input resize-none"
@@ -165,7 +167,7 @@ export function CreatePostModal({ saved, history, onCreated, onClose }: CreatePo
             ) : (
               <Send className="h-4 w-4" />
             )}
-            {busy ? 'Publishing…' : 'Publish'}
+            {busy ? t('post.publishing') : t('post.publish')}
           </button>
         </div>
       </div>

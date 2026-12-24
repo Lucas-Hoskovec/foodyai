@@ -7,6 +7,7 @@
  * "AI service" error.
  */
 import { FRIDGE_CATEGORIES, limiter } from './nim'
+import { languageName, type AppLang } from './i18n/languages'
 
 export interface ScanItem {
   name: string
@@ -133,7 +134,7 @@ function tryParse(text: string): unknown {
  * Scan a (downscaled) photo of a receipt and return the recognised groceries.
  * Throws typed `ScanError`s.
  */
-export async function analyzeFridgePhoto(dataUrl: string): Promise<ScanItem[]> {
+export async function analyzeFridgePhoto(dataUrl: string, lang?: AppLang): Promise<ScanItem[]> {
   return limiter.schedule(() => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
@@ -154,7 +155,7 @@ export async function analyzeFridgePhoto(dataUrl: string): Promise<ScanItem[]> {
               {
                 role: 'user',
                 content: [
-                  { type: 'text', text: buildScanPrompt() },
+                  { type: 'text', text: buildScanPrompt(lang) },
                   { type: 'image_url', image_url: { url: dataUrl } },
                 ],
               },
@@ -207,7 +208,11 @@ export async function analyzeFridgePhoto(dataUrl: string): Promise<ScanItem[]> {
 }
 
 /** The tuned grocery-scanning prompt. Keep in sync with the reference app. */
-function buildScanPrompt(): string {
+function buildScanPrompt(lang?: AppLang): string {
+  const langLine =
+    lang && lang !== 'en'
+      ? `\n\nIMPORTANT LANGUAGE: Write the product names and sizes in ${languageName(lang)}. Never translate the category — it is an internal key.`
+      : ''
   return `You are a grocery-scanning assistant. A photo of a shopping receipt is attached.
 
 Carefully list EVERY food item printed on the receipt. For each item:
@@ -215,7 +220,7 @@ Carefully list EVERY food item printed on the receipt. For each item:
 - "quantity": the number of units you can count or infer. Count loose items such as apples or eggs individually; for boxes/cartons/bottles count the containers (e.g. 2 cartons of milk, 1 bottle of ketchup). If it is unclear, use 1.
 - "size": the weight or volume printed on the label or receipt, written exactly like "500 g", "1 kg", "250 ml", "1 L", "12 pieces". If no weight/volume is visible or it does not apply (e.g. loose produce), use null.
 - "category": pick exactly one value from this list: ${FRIDGE_CATEGORIES.join(', ')}. For meat & fish items, assume they are refrigerated unless clearly a pantry product. If unsure, use "Other".
-
+${langLine}
 Respond with ONLY a single JSON object in this exact shape - no markdown fences, no extra text before or after:
 { "items": [ { "name": "...", "quantity": 1, "size": null, "category": "..." } ] }`
 }

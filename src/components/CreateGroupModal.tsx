@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Users, X } from 'lucide-react'
 import type { SocialUser } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { Avatar } from './Avatar'
 
 interface CreateGroupModalProps {
@@ -11,6 +12,7 @@ interface CreateGroupModalProps {
 }
 
 export function CreateGroupModal({ friends, onCreate, onClose }: CreateGroupModalProps) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -33,19 +35,19 @@ export function CreateGroupModal({ friends, onCreate, onClose }: CreateGroupModa
       await onCreate(name.trim(), [...selected])
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create group')
+      setError(err instanceof Error ? err.message : t('groups.createError'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Create group">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('groups.newGroup')}>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
       <div className="glass-strong flex max-h-[85%] w-full max-w-sm flex-col overflow-hidden rounded-3xl shadow-[var(--shadow-glass)]">
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
-          <h2 className="text-[18px] font-bold">New group</h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-ink/[0.06] text-ink-soft">
+          <h2 className="text-[18px] font-bold">{t('groups.newGroup')}</h2>
+          <button type="button" aria-label={t('common.close')} onClick={onClose} className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-ink/[0.06] text-ink-soft">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -55,17 +57,17 @@ export function CreateGroupModal({ friends, onCreate, onClose }: CreateGroupModa
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Group name"
+            placeholder={t('groups.namePlaceholder')}
             maxLength={60}
             className="input"
             autoFocus
           />
-          <p className="text-[12px] text-ink-soft">Invite friends to chat, share photos & recipes.</p>
+          <p className="text-[12px] text-ink-soft">{t('groups.inviteHint')}</p>
         </div>
 
         <div className="mt-3 flex-1 overflow-y-auto no-scrollbar px-3 pb-4">
           {friends.length === 0 ? (
-            <p className="px-2 py-8 text-center text-[13px] text-ink-faint">You don't have friends yet. Add friends first.</p>
+            <p className="px-2 py-8 text-center text-[13px] text-ink-faint">{t('groups.noFriends')}</p>
           ) : (
             <div className="flex flex-col gap-1.5">
               {friends.map((friend) => {
@@ -107,7 +109,7 @@ export function CreateGroupModal({ friends, onCreate, onClose }: CreateGroupModa
             className="pressable flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-[14px] font-semibold text-white disabled:opacity-40"
           >
             <Users className="h-4 w-4" />
-            {busy ? 'Creating…' : `Create (${selected.size})`}
+            {busy ? t('groups.creating') : t('groups.createCount', { count: selected.size })}
           </button>
         </div>
       </div>

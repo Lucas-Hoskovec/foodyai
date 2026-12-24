@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChefHat, Keyboard, Mic as MicIcon, RotateCcw, Send } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 
 interface TasteSetupModalProps {
   voiceSupported: boolean
@@ -28,6 +29,7 @@ export function TasteSetupModal({
   onDone,
   onSkip,
 }: TasteSetupModalProps) {
+  const { t } = useI18n()
   const [showText, setShowText] = useState(!voiceSupported)
   const [typed, setTyped] = useState('')
 
@@ -42,7 +44,7 @@ export function TasteSetupModal({
       className="fixed inset-0 z-40 flex items-center justify-center p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Set up your taste profile"
+      aria-label={t('taste.title')}
     >
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
 
@@ -51,16 +53,15 @@ export function TasteSetupModal({
           <ChefHat className="h-7 w-7 text-ink" strokeWidth={1.5} />
         </div>
 
-        <h2 className="mt-4 text-[20px] font-bold tracking-tight">Set up your taste profile</h2>
+        <h2 className="mt-4 text-[20px] font-bold tracking-tight">{t('taste.title')}</h2>
         <p className="mx-auto mt-2 max-w-[270px] text-[13px] leading-relaxed text-ink-soft">
-          Foody AI cooks better when it knows what you like. Tap the mic and talk, or switch to typing. Try
-          “I love pasta” or “I really don’t like mushrooms.”
+          {t('taste.body')}
         </p>
 
         <div className="mt-6 flex items-center justify-center gap-8">
           <button
             type="button"
-            aria-label={listening ? 'Stop speaking' : 'Speak to set up your taste profile'}
+            aria-label={listening ? t('home.micStop') : t('taste.micSpeak')}
             aria-pressed={listening}
             disabled={!voiceSupported || busy}
             onClick={onMicPress}
@@ -77,12 +78,12 @@ export function TasteSetupModal({
               )}
               <MicIcon className="h-6 w-6" strokeWidth={2} />
             </span>
-            <span className="text-[13px] font-medium text-ink-soft">Speak</span>
+            <span className="text-[13px] font-medium text-ink-soft">{t('voice.speak')}</span>
           </button>
 
           <button
             type="button"
-            aria-label={showText ? 'Switch to speaking' : 'Type instead'}
+            aria-label={showText ? t('taste.switchToSpeaking') : t('profile.typeInstead')}
             onClick={() => setShowText((prev) => !prev)}
             className="pressable flex flex-col items-center gap-2"
           >
@@ -94,7 +95,7 @@ export function TasteSetupModal({
             >
               <Keyboard className="h-6 w-6" strokeWidth={2} />
             </span>
-            <span className="text-[13px] font-medium text-ink-soft">Type</span>
+            <span className="text-[13px] font-medium text-ink-soft">{t('taste.type')}</span>
           </button>
         </div>
 
@@ -108,13 +109,13 @@ export function TasteSetupModal({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') submitTyped()
                 }}
-                placeholder="e.g. I love pasta but not mushrooms"
+                placeholder={t('profile.placeholder')}
                 enterKeyHint="send"
                 className="h-11 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
               />
               <button
                 type="button"
-                aria-label="Send"
+                aria-label={t('profile.send')}
                 onClick={submitTyped}
                 className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white"
               >
@@ -126,14 +127,14 @@ export function TasteSetupModal({
 
         {listening && (
           <p aria-live="polite" className="mt-4 text-[13px] italic text-ink">
-            {transcript ? `“${transcript}”` : 'Listening… tell Foody AI what you like.'}
+            {transcript ? `“${transcript}”` : t('taste.listening')}
           </p>
         )}
 
         {busy && (
           <div className="mt-4 flex items-center justify-center gap-1.5 text-[13px] text-ink-soft">
             <span className="h-3.5 w-3.5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" />
-            Updating your taste profile…
+            {t('profile.updating')}
           </div>
         )}
 
@@ -144,7 +145,7 @@ export function TasteSetupModal({
               type="button"
               onClick={onRetry}
               className="pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-white"
-              aria-label="Retry"
+              aria-label={t('profile.retry')}
             >
               <RotateCcw className="h-4 w-4" />
             </button>
@@ -157,19 +158,19 @@ export function TasteSetupModal({
             onClick={onDone}
             className="pressable inline-flex w-full items-center justify-center rounded-full bg-ink px-4 py-3 text-[15px] font-semibold text-white"
           >
-            Done
+            {t('taste.done')}
           </button>
           <button
             type="button"
             onClick={onSkip}
             className="pressable text-[13px] font-medium text-ink-faint"
           >
-            Skip for now
+            {t('taste.skip')}
           </button>
         </div>
 
         <p className="mx-auto mt-5 max-w-[280px] text-[12px] leading-relaxed text-ink-faint">
-          You can update this anytime: tap your profile picture in the top-right and choose About me.
+          {t('taste.footnote')}
         </p>
       </GlassCard>
     </div>

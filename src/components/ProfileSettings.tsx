@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, Camera, Check, Loader2, Trash2 } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard'
+import { useI18n, LANGUAGES } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 interface ProfileSettingsProps {
@@ -29,6 +30,8 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
+  const { t, lang, setLang } = useI18n()
+
   const handleAvatarFile = async (file: File | undefined | null) => {
     if (!file) return
     setAvatarBusy(true)
@@ -36,7 +39,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
     try {
       await onUpdateAvatar(file)
     } catch (err) {
-      setAvatarError(err instanceof Error ? err.message : 'Upload failed')
+      setAvatarError(err instanceof Error ? err.message : t('settings.uploadFailed'))
     } finally {
       setAvatarBusy(false)
     }
@@ -51,9 +54,9 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
     try {
       await onUpdateProfile({ username: trimmed })
       setName(trimmed)
-      setSaved('Username updated')
+      setSaved(t('settings.usernameUpdated'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update username')
+      setError(err instanceof Error ? err.message : t('settings.couldNotUpdateUsername'))
     } finally {
       setBusy(false)
     }
@@ -62,11 +65,11 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
   const savePassword = async () => {
     if (busy) return
     if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters')
+      setError(t('settings.minPassword'))
       return
     }
     if (newPassword !== confirmPassword) {
-      setError('The two passwords do not match')
+      setError(t('settings.passwordMismatch'))
       return
     }
     setBusy(true)
@@ -77,7 +80,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
       setNewPassword('')
       setConfirmPassword('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change password')
+      setError(err instanceof Error ? err.message : t('settings.couldNotChangePassword'))
     } finally {
       setBusy(false)
     }
@@ -90,26 +93,44 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
           <button
             type="button"
             onClick={onClose}
-            aria-label="Back"
+            aria-label={t('common.back')}
             className="pressable glass-strong flex h-10 w-10 items-center justify-center rounded-full text-ink-soft"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-[22px] font-bold tracking-tight">Account settings</h1>
+          <h1 className="text-[22px] font-bold tracking-tight">{t('settings.title')}</h1>
         </header>
+
+        <GlassCard className="mt-6 px-5 py-5">
+          <p className="text-[15px] font-semibold">{t('settings.language')}</p>
+          <p className="mt-1 text-[13px] leading-snug text-ink-soft">{t('settings.languageHint')}</p>
+          <div className="mt-3">
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value as any)}
+              className="input h-12 w-full rounded-xl border border-black/5 bg-black/[0.03] px-4 text-[15px] text-ink outline-none focus:border-ink/20"
+            >
+              {LANGUAGES.map((entry) => (
+                <option key={entry.code} value={entry.code}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </GlassCard>
 
         <GlassCard className="mt-6 px-5 py-5">
           <div className="flex items-center gap-4">
             {avatar ? (
-              <img src={avatar} alt="Profile" className="h-20 w-20 rounded-3xl object-cover" />
+              <img src={avatar} alt={t('settings.profilePicture')} className="h-20 w-20 rounded-3xl object-cover" />
             ) : (
               <div className="glass-strong flex h-20 w-20 items-center justify-center rounded-3xl text-[28px] font-semibold">
                 {username.charAt(0).toUpperCase()}
               </div>
             )}
             <div className="flex-1">
-              <p className="text-[15px] font-semibold">Profile picture</p>
-              <p className="mt-0.5 text-[13px] leading-snug text-ink-soft">Pick a photo so Foody AI knows who’s cooking.</p>
+              <p className="text-[15px] font-semibold">{t('settings.profilePicture')}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-ink-soft">{t('settings.profilePictureHint')}</p>
             </div>
           </div>
 
@@ -128,7 +149,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
             )}
           >
             {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-            {avatarBusy ? 'Uploading…' : avatar ? 'Change photo' : 'Add a photo'}
+            {avatarBusy ? t('settings.uploading') : avatar ? t('settings.changePhoto') : t('settings.addPhoto')}
           </button>
           <input
             ref={fileRef}
@@ -140,7 +161,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
         </GlassCard>
 
         <GlassCard className="mt-4 px-5 py-5">
-          <p className="text-[15px] font-semibold">Username</p>
+          <p className="text-[15px] font-semibold">{t('settings.username')}</p>
           <input
             type="text"
             value={name}
@@ -158,7 +179,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
             )}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            {busy ? 'Saving…' : 'Save username'}
+            {busy ? t('settings.saving') : t('settings.saveUsername')}
           </button>
           {saved && (
             <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-green-50 px-4 py-2.5 text-[13px] font-medium text-green-600">
@@ -168,10 +189,10 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
         </GlassCard>
 
         <GlassCard className="mt-4 px-5 py-5">
-          <p className="text-[15px] font-semibold">Change password</p>
+          <p className="text-[15px] font-semibold">{t('settings.changePassword')}</p>
 
           <label className="mt-3 block">
-            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">Current password</span>
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">{t('settings.currentPassword')}</span>
             <input
               type="password"
               value={currentPassword}
@@ -182,25 +203,25 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
           </label>
 
           <label className="mt-4 block">
-            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">New password</span>
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">{t('settings.newPassword')}</span>
             <input
               type="password"
               value={newPassword}
               autoComplete="new-password"
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder={t('settings.passwordHint')}
               className="mt-1.5 h-12 w-full rounded-xl border border-black/5 bg-black/[0.03] px-4 text-[15px] text-ink outline-none placeholder:text-ink-faint focus:border-ink/20"
             />
           </label>
 
           <label className="mt-4 block">
-            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">Confirm new password</span>
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">{t('settings.confirmNewPassword')}</span>
             <input
               type="password"
               value={confirmPassword}
               autoComplete="new-password"
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter the new password"
+              placeholder={t('settings.reenterPassword')}
               className="mt-1.5 h-12 w-full rounded-xl border border-black/5 bg-black/[0.03] px-4 text-[15px] text-ink outline-none placeholder:text-ink-faint focus:border-ink/20"
             />
           </label>
@@ -220,14 +241,14 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
             )}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            Update password
+            {t('settings.updatePassword')}
           </button>
         </GlassCard>
 
         <GlassCard className="mt-6 border-red-200 px-5 py-5">
-          <p className="text-[15px] font-semibold text-red-600">Delete account</p>
+          <p className="text-[15px] font-semibold text-red-600">{t('settings.deleteAccount')}</p>
           <p className="mt-1 text-[13px] leading-snug text-ink-soft">
-            Permanently removes your account, saved recipes, history and preferences. This cannot be undone.
+            {t('settings.deleteAccountBody')}
           </p>
 
           {!deleteArmed ? (
@@ -240,12 +261,12 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
               className="pressable mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 text-[14px] font-semibold text-red-600"
             >
               <Trash2 className="h-4 w-4" />
-              Delete account
+              {t('settings.deleteAccount')}
             </button>
           ) : (
             <div className="mt-4">
               <label className="block">
-                <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">Enter your password</span>
+                <span className="text-[12px] font-semibold uppercase tracking-wide text-ink/50">{t('settings.enterPassword')}</span>
                 <input
                   type="password"
                   value={deletePassword}
@@ -269,7 +290,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
                     await onDeleteAccount(deletePassword)
                     onAccountDeleted()
                   } catch (err) {
-                    setDeleteError(err instanceof Error ? err.message : 'Could not delete account')
+                    setDeleteError(err instanceof Error ? err.message : t('settings.couldNotDelete'))
                     setDeleteBusy(false)
                   }
                 })()}
@@ -279,7 +300,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
                 )}
               >
                 {deleteBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                {deleteBusy ? 'Deleting…' : 'Permanently delete'}
+                {deleteBusy ? t('settings.deleting') : t('settings.deleteForReal')}
               </button>
               <button
                 type="button"
@@ -287,7 +308,7 @@ export function ProfileSettings({ username, avatar, onClose, onUpdateProfile, on
                 onClick={() => setDeleteArmed(false)}
                 className="mt-2 h-11 w-full rounded-xl text-[14px] font-semibold text-ink-soft"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           )}

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, Bookmark, Check, CheckCheck, Copy, Image as ImageIcon, Pencil, Repeat, Reply, Send, Settings2,
   Smile, Trash2, Users, X,
@@ -23,23 +23,7 @@ interface GroupChatViewProps {
 
 const EMOJI = ['😀','😂','😍','🥰','😎','🤔','😭','🥺','😅','😊','🔥','❤️','💯','👍','👏','🙏','🎉','🤝','🍕','🍔','🌮','🍣','🥗','🍰','☕','🍺','🥂','🍎','🥑','🍋','🧀','🥐','🎂','🍿','🥡','💬','📷','✨','🎯','👋']
 
-/** 450ms press (or right-click) on a message. */
-function useHold(action: () => void) {
-  const timer = useRef<number | null>(null)
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
-  const cancel = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null } }
-  return {
-    onContextMenu: (ev: MouseEvent) => { ev.preventDefault(); cancel(); action() },
-    onPointerDown: (ev: PointerEvent) => {
-      if (ev.pointerType === 'mouse' && ev.button === 2) return
-      cancel()
-      timer.current = window.setTimeout(() => { timer.current = null; action() }, 450)
-    },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onPointerLeave: cancel,
-  }
-}
+/** Single tap on a message to open its actions. */
 
 function dayLabel(dayTs: number) {
   const now = new Date()
@@ -519,7 +503,10 @@ function MessageRow({
   onOpenProfile: (user: SocialUser) => void
   onOpenRecipe: (recipe: Recipe) => void
 }) {
-  const hold = useHold(onHold)
+  const openAction = (ev: { stopPropagation?: () => void }) => {
+    ev.stopPropagation?.()
+    onHold()
+  }
 
   if (message.deletedAt) {
     return (
@@ -533,7 +520,7 @@ function MessageRow({
   }
 
   return (
-    <div className={cn('flex flex-col', self ? 'items-end' : 'items-start')} {...hold}>
+    <div className={cn('flex flex-col', self ? 'items-end' : 'items-start')}>
       {!self && first && (
         <button type="button" onClick={() => onOpenProfile(message.sender)} className="pressable mb-1 flex items-center gap-1.5 text-left">
           <Avatar name={message.sender.username} avatar={message.sender.avatar} size={20} />
@@ -548,9 +535,9 @@ function MessageRow({
           </div>
         )}
         {message.type === 'image' ? (
-          <img src={message.image} alt="" className="max-h-64 w-52 rounded-2xl object-cover" />
+          <img src={message.image} alt="" onClick={openAction} className="pressable max-h-64 w-52 rounded-2xl object-cover" />
         ) : message.type === 'recipe' && message.recipe ? (
-          <button type="button" onClick={() => onOpenRecipe(message.recipe!)} className="pressable max-w-[260px] overflow-hidden rounded-2xl bg-ink text-left text-white">
+          <button type="button" onClick={(ev) => { ev.stopPropagation(); onOpenRecipe(message.recipe!) }} className="pressable max-w-[260px] overflow-hidden rounded-2xl bg-ink text-left text-white">
             {message.recipe.image && <img src={message.recipe.image} alt="" className="h-28 w-full object-cover" />}
             <span className="flex items-center gap-2 px-3 py-2.5">
               <Bookmark className="h-4 w-4 shrink-0" />
@@ -558,7 +545,7 @@ function MessageRow({
             </span>
           </button>
         ) : (
-          <div className={cn('rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug', self ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-ink/[0.06] text-ink')}>
+          <div onClick={openAction} className={cn('pressable rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug', self ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-ink/[0.06] text-ink')}>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
           </div>
         )}

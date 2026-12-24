@@ -3,6 +3,7 @@ import { ArrowLeft, Bookmark, ChefHat, Clock, ListChecks, Utensils, Users } from
 import type { Recipe } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { findRecipeImage } from '@/lib/recipeImage'
+import { useI18n } from '@/lib/i18n'
 import { GlassCard } from './GlassCard'
 import { TagChip } from './TagChip'
 
@@ -28,6 +29,7 @@ function HeroFallback({ title }: { title: string }) {
 }
 
 export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploaded }: RecipePageProps) {
+  const { t, tN } = useI18n()
   const [section, setSection] = useState<Section>('ingredients')
   const [badImage, setBadImage] = useState(false)
   const imageLookupRef = useRef(false)
@@ -46,7 +48,12 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
 
   const meta: Array<{ icon: ReactNode; label: string }> = []
   if (recipe.time) meta.push({ icon: <Clock className="h-4 w-4" />, label: recipe.time })
-  if (recipe.servings) meta.push({ icon: <Users className="h-4 w-4" />, label: `${recipe.servings} servings` })
+  if (recipe.servings) {
+    const servingsNum = Number(recipe.servings)
+    const label =
+      Number.isFinite(servingsNum) && servingsNum > 0 ? tN('recipe.servings', servingsNum) : recipe.servings
+    meta.push({ icon: <Users className="h-4 w-4" />, label })
+  }
   if (recipe.area) meta.push({ icon: <Utensils className="h-4 w-4" />, label: recipe.area })
   if (recipe.category) meta.push({ icon: <ChefHat className="h-4 w-4" />, label: recipe.category })
 
@@ -60,7 +67,7 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
           {showImage ? (
             <img
               src={recipe.image}
-              alt={`${recipe.title} — ${recipe.imageCredit ?? 'recipe photo'}`}
+              alt={`${recipe.title} — ${recipe.imageCredit ?? t('recipe.photoAlt')}`}
               className="absolute inset-0 h-full w-full object-cover"
               onError={() => setBadImage(true)}
             />
@@ -76,7 +83,7 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back"
+              aria-label={t('common.back')}
               className="glass-strong pressable flex h-11 w-11 items-center justify-center rounded-full text-ink"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -86,7 +93,7 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
                 type="button"
                 onClick={onToggleSave}
                 aria-pressed={isSaved}
-                aria-label={isSaved ? 'Remove from saved' : 'Save recipe'}
+                aria-label={isSaved ? t('recipe.remove') : t('recipe.save')}
                 className="glass-strong pressable flex h-11 w-11 items-center justify-center rounded-full text-ink"
               >
                 <Bookmark className="h-5 w-5" strokeWidth={2} fill={isSaved ? 'currentColor' : 'none'} />
@@ -129,8 +136,8 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
         <GlassCard strong className="mt-5 flex items-center gap-1 p-1">
           {(
             [
-              { key: 'ingredients', label: 'Ingredients', icon: <ListChecks className="h-4 w-4" /> },
-              { key: 'steps', label: 'Steps', icon: <Utensils className="h-4 w-4" /> },
+              { key: 'ingredients', label: t('recipe.ingredients'), icon: <ListChecks className="h-4 w-4" /> },
+              { key: 'steps', label: t('recipe.steps'), icon: <Utensils className="h-4 w-4" /> },
             ] as const
           ).map((tab) => (
             <button
@@ -183,7 +190,7 @@ export function RecipePage({ recipe, isSaved, onBack, onToggleSave, onImageUploa
 
           {recipe.tips.length > 0 && (
             <GlassCard className="mt-4 px-5 py-4">
-              <h3 className="mb-2 text-sm font-semibold text-ink/60">Pro tips</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink/60">{t('recipe.tips')}</h3>
               <ul className="space-y-3">
                 {recipe.tips.map((tip, i) => (
                   <li key={i} className="flex items-start gap-3 text-[15px] leading-relaxed text-ink">

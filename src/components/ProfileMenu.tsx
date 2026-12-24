@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LogIn, LogOut, Settings, Sparkles, UserPlus } from 'lucide-react'
 import type { AuthUser } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 interface ProfileMenuProps {
@@ -14,6 +15,7 @@ interface ProfileMenuProps {
 export function ProfileMenu({ user, onOpenSettings, onOpenProfile, onOpenAuth, onLogout }: ProfileMenuProps) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) return
@@ -35,7 +37,7 @@ export function ProfileMenu({ user, onOpenSettings, onOpenProfile, onOpenAuth, o
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        aria-label="Account menu"
+        aria-label={t('accountMenuName')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
@@ -68,17 +70,17 @@ export function ProfileMenu({ user, onOpenSettings, onOpenProfile, onOpenAuth, o
                 <span className="min-w-0 truncate text-[13px] font-semibold">{user.username}</span>
               </div>
               <div className="mx-1 border-t border-black/5" />
-              <MenuItem icon={<Sparkles className="h-4 w-4" />} label="About me" onClick={() => { setOpen(false); onOpenProfile() }} />
-              <MenuItem icon={<Settings className="h-4 w-4" />} label="Settings" onClick={() => { setOpen(false); onOpenSettings() }} />
+              <MenuItem icon={<Sparkles className="h-4 w-4" />} label={t('common.aboutMe')} onClick={() => { setOpen(false); onOpenProfile() }} />
+              <MenuItem icon={<Settings className="h-4 w-4" />} label={t('common.settings')} onClick={() => { setOpen(false); onOpenSettings() }} />
               <div className="mx-1 border-t border-black/5" />
-              <MenuItem icon={<LogOut className="h-4 w-4" />} label="Sign out" danger onClick={() => { setOpen(false); onLogout() }} />
+              <MenuItem icon={<LogOut className="h-4 w-4" />} label={t('common.signOut')} danger onClick={() => { setOpen(false); onLogout() }} />
             </>
           ) : (
             <>
-              <div className="px-3 py-2 text-[13px] font-semibold text-ink">Guest session</div>
+              <div className="px-3 py-2 text-[13px] font-semibold text-ink">{t('common.guestSession')}</div>
               <div className="mx-1 border-t border-black/5" />
-              <MenuItem icon={<LogIn className="h-4 w-4" />} label="Sign in" onClick={() => { setOpen(false); onOpenAuth('login') }} />
-              <MenuItem icon={<UserPlus className="h-4 w-4" />} label="Create account" onClick={() => { setOpen(false); onOpenAuth('register') }} />
+              <MenuItem icon={<LogIn className="h-4 w-4" />} label={t('common.signIn')} onClick={() => { setOpen(false); onOpenAuth('login') }} />
+              <MenuItem icon={<UserPlus className="h-4 w-4" />} label={t('common.createAccount')} onClick={() => { setOpen(false); onOpenAuth('register') }} />
             </>
           )}
         </div>

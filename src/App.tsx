@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, Clock, LogIn, Mic as MicIcon, RotateCcw, Send, Sparkles, Trash2, Users } from 'lucide-react'
 import type { FridgeItem, Phase, Recipe, Tab } from '@/lib/types'
 import { useVoice } from '@/lib/voice'
+import { useI18n } from '@/lib/i18n'
 import { parseIntent, generateRecipe, updatePreferences, updateFridge } from '@/lib/nim'
 import { useFoodyStore } from '@/lib/store'
 import { useSocial } from '@/lib/useSocial'
@@ -24,33 +25,14 @@ import { TasteSetupModal } from '@/components/TasteSetupModal'
 import { SocialView } from '@/components/SocialView'
 import { Switch } from '@/components/Switch'
 
-const EXAMPLE_POOL = [
-  'Spicy chicken',
-  'Pasta in 20 min',
-  'Veggie soup',
-  'Chicken + lemon',
-  'Creamy garlic pasta',
-  'Cheeseburger cravings',
-  'Spicy shrimp tacos',
-  'Cozy tomato soup',
-  'Egg fried rice',
-  'Loaded sweet potato',
-  'Crispy tofu stir-fry',
-  'Pepperoni pizza',
-  'Banana pancakes',
-  'Lemon drizzle cake',
-  'Garlic butter steak',
-  'Butternut squash curry',
-]
-
 /** Pick a random subset of example chips for the home screen. */
-function pickExamples(count = 4): string[] {
-  const pool = [...EXAMPLE_POOL]
-  for (let i = pool.length - 1; i > 0; i--) {
+function pickRandom<T>(pool: readonly T[], count = 4): T[] {
+  const arr = [...pool]
+  for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
   }
-  return pool.slice(0, count)
+  return arr.slice(0, count)
 }
 
 function BackgroundGlow() {
@@ -81,6 +63,7 @@ function App() {
 function AppShell({ auth }: { auth: Auth }) {
   const user = auth.user
   const justRegistered = Boolean(auth.justRegistered)
+  const { locale, t, examples, lang } = useI18n()
   const [tab, setTab] = useState<Tab>(justRegistered ? 'me' : 'home')
   const store = useFoodyStore(Boolean(user))
   const social = useSocial(Boolean(user), { poll: tab === 'social' })
@@ -89,7 +72,7 @@ function AppShell({ auth }: { auth: Auth }) {
   const [setupOpen, setSetupOpen] = useState(justRegistered)
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
-  const [examples] = useState<string[]>(() => pickExamples())
+  const examplesChips = useMemo(() => pickRandom(examples, 4), [examples])
   const [recipe, setRecipe] = useState<Recipe | null>(null)
   const [returnTab, setReturnTab] = useState<Tab>('home')
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +80,7 @@ function AppShell({ auth }: { auth: Auth }) {
   const [profileError, setProfileError] = useState<string | null>(null)
   const [profileQuery, setProfileQuery] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const [authInitial, setAuthInitial] = useState<'login' | 'register'>('login')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [fridgeOpen, setFridgeOpen] = useState(false)
@@ -113,6 +97,7 @@ function AppShell({ auth }: { auth: Auth }) {
   const profileSubmitRef = useRef<(raw: string) => Promise<void>>(async () => {})
   const fridgeSubmitRef = useRef<(raw: string) => Promise<void>>(async () => {})
   const voice = useVoice({
+    lang: locale,
     onFinal: (transcript) => {
       if (tabRef.current === 'me') void profileSubmitRef.current(transcript)
       else if (tabRef.current === 'fridge') void fridgeSubmitRef.current(transcript)
@@ -144,16 +129,18 @@ function AppShell({ auth }: { auth: Auth }) {
           trimmed,
           store.prefs,
           store.fridgeMode && store.fridge.length > 0 ? store.fridge : undefined,
+          lang,
         )
         const imagePromise = findRecipeImage({ title: intent.dish, searchTerm: intent.searchTerm })
         const result = await generateRecipe(
           intent,
           store.prefs,
           store.fridgeMode && store.fridge.length > 0 ? store.fridge : undefined,
+          lang,
         )
 
         if (!result.steps.length || !result.ingredients.length) {
-          throw new Error('That dish came back incomplete. Try rephrasing it.')
+          throw new Error(t('fallback.incompleteRecipe'))
         }
         let image = await imagePromise
         if (!image && result.title.trim() !== intent.dish.trim()) {
@@ -170,13 +157,13 @@ function AppShell({ auth }: { auth: Auth }) {
         setTab('home')
         setPhase('recipe')
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Something went wrong')
+        setError(err instanceof Error ? err.message : t('fallback.somethingWentWrong'))
         setPhase('idle')
       } finally {
         busyRef.current = false
       }
     },
-    [store],
+    [store, t, lang],
   )
 
   submitRef.current = runFlow
@@ -190,16 +177,16 @@ function AppShell({ auth }: { auth: Auth }) {
       setProfileError(null)
       setProfileQuery(trimmed)
       try {
-        const updated = await updatePreferences(trimmed, store.prefs)
+        const updated = await updatePreferences(trimmed, store.prefs, lang)
         store.setPreferences({ ...updated, lastSpeech: trimmed })
       } catch (err) {
-        setProfileError(err instanceof Error ? err.message : 'Could not update your taste profile')
+        setProfileError(err instanceof Error ? err.message : t('fallback.couldNotUpdateTaste'))
       } finally {
         profileBusyRef.current = false
         setProfileBusy(false)
       }
     },
-    [store],
+    [store, t, lang],
   )
 
   profileSubmitRef.current = runProfileUpdate
@@ -212,17 +199,17 @@ function AppShell({ auth }: { auth: Auth }) {
       setFridgeBusy(true)
       setFridgeError(null)
       try {
-        const updated = await updateFridge(trimmed, store.fridge)
+        const updated = await updateFridge(trimmed, store.fridge, lang)
         store.setFridge(updated)
         setFridgeOpen(false)
       } catch (err) {
-        setFridgeError(err instanceof Error ? err.message : 'Could not update your fridge')
+        setFridgeError(err instanceof Error ? err.message : t('fallback.couldNotUpdateFridge'))
       } finally {
         fridgeBusyRef.current = false
         setFridgeBusy(false)
       }
     },
-    [store],
+    [store, t, lang],
   )
 
   fridgeSubmitRef.current = runFridgeUpdate
@@ -332,10 +319,10 @@ function AppShell({ auth }: { auth: Auth }) {
           }}
         />
       ) : (
-        <main className="relative z-10 mx-auto flex h-full max-w-md flex-col px-5 pb-32 pt-[max(env(safe-area-inset-top),22px)]">
+        <main className={cn('relative z-10 mx-auto flex h-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),22px)]', chatOpen ? 'pb-[max(env(safe-area-inset-bottom),14px)]' : 'pb-32')}>
           {tab !== 'social' && (
             <header className="flex items-center justify-between">
-              <span className="text-lg font-bold tracking-tight">Foody AI</span>
+              <span className="text-lg font-bold tracking-tight">{t('common.appName')}</span>
               <ProfileMenu
                 user={user}
                 onOpenSettings={() => setSettingsOpen(true)}
@@ -361,7 +348,7 @@ function AppShell({ auth }: { auth: Auth }) {
                   displayTranscript={voice.transcript || text}
                   error={error}
                   query={query}
-                  examples={examples}
+                  examples={examplesChips}
                   fridgeMode={store.fridgeMode}
                   onToggleFridgeMode={store.setFridgeMode}
                   onTextChange={setText}
@@ -411,6 +398,7 @@ function AppShell({ auth }: { auth: Auth }) {
                   history={store.history}
                   social={social}
                   onOpenRecipe={openRecipe}
+                  onChatOpenChange={setChatOpen}
                 />
               ) : (
                 <div className="flex min-h-full flex-col items-center justify-center pb-16">
@@ -432,7 +420,7 @@ function AppShell({ auth }: { auth: Auth }) {
         </main>
       )}
 
-      <TabBar active={tab} onSelect={(t) => setTab(t)} hidden={phase === 'recipe' || authOpen || settingsOpen || fridgeOpen || scanOpen || setupOpen} />
+      <TabBar active={tab} onSelect={(t) => setTab(t)} hidden={chatOpen || phase === 'recipe' || authOpen || settingsOpen || fridgeOpen || scanOpen || setupOpen} />
 
       {fridgeOpen && (
         <FridgeAddModal
@@ -507,17 +495,18 @@ function MyRecipesView({
   onClear: () => void
 }) {
   const [section, setSection] = useState<'history' | 'saved'>('saved')
+  const { t } = useI18n()
 
   return (
     <>
       <div className="-mb-1">
-        <h2 className="text-[24px] font-bold tracking-tight">My Recipes</h2>
+        <h2 className="text-[24px] font-bold tracking-tight">{t('myRecipes.title')}</h2>
       </div>
       <GlassCard strong className="mt-4 flex items-center gap-1 p-1">
         {(
           [
-            { key: 'saved', label: 'Saved', icon: <Bookmark className="h-4 w-4" /> },
-            { key: 'history', label: 'History', icon: <Clock className="h-4 w-4" /> },
+            { key: 'saved', label: t('myRecipes.saved'), icon: <Bookmark className="h-4 w-4" /> },
+            { key: 'history', label: t('myRecipes.history'), icon: <Clock className="h-4 w-4" /> },
           ] as const
         ).map((seg) => (
           <button
@@ -578,16 +567,18 @@ function ListTab({
   onToggleSaved: (r: Recipe) => void
   onClear: () => void
 }) {
+  const { t } = useI18n()
+
   if (recipes.length === 0) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center pb-12">
         <EmptyState
           icon={variant === 'history' ? Clock : Sparkles}
-          title={variant === 'history' ? 'No history yet' : 'Nothing saved yet'}
+          title={variant === 'history' ? t('myRecipes.emptyHistoryTitle') : t('myRecipes.emptySavedTitle')}
           description={
             variant === 'history'
-              ? 'Every recipe you ask for will show up here.'
-              : 'Bookmark a recipe you loved and it will live here.'
+              ? t('myRecipes.emptyHistoryBody')
+              : t('myRecipes.emptySavedBody')
           }
         />
       </div>
@@ -604,7 +595,7 @@ function ListTab({
             className="pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-ink-soft"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Clear history
+            {t('myRecipes.clearHistory')}
           </button>
         </div>
       )}
@@ -639,6 +630,7 @@ function HomeView(props: {
   elapsed: number
 }) {
   const { phase, text } = props
+  const { t } = useI18n()
   const thinking = phase === 'thinking'
 
   return (
@@ -646,10 +638,12 @@ function HomeView(props: {
       {!thinking && (
         <div className="pt-6 text-center">
           <h1 className="text-[34px] font-bold leading-tight tracking-tight">
-            What are you <span className="italic text-ink/40">craving</span>?
+            {t('home.titlePre')}
+            <span className="italic text-ink/40">{t('home.titleHl')}</span>
+            {t('home.titlePost')}
           </h1>
           <p className="mx-auto mt-3 max-w-xs text-[15px] leading-relaxed text-ink-soft">
-            Say it out loud, or type it. Foody AI turns your words into a recipe.
+            {t('home.subtitle')}
           </p>
         </div>
       )}
@@ -671,7 +665,7 @@ function HomeView(props: {
                       <span className="typing-caret" />
                     </span>
                   ) : (
-                    <span className="text-ink-faint">Listening…</span>
+                    <span className="text-ink-faint">{t('home.listening')}</span>
                   )}
                 </div>
               ) : (
@@ -682,7 +676,7 @@ function HomeView(props: {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') props.onSubmit()
                   }}
-                  placeholder="e.g. creamy tuscan chicken"
+                  placeholder={t('home.placeholder')}
                   enterKeyHint="send"
                   className="h-12 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-faint"
                 />
@@ -690,7 +684,7 @@ function HomeView(props: {
                 {props.voiceSupported && (
                   <button
                     type="button"
-                    aria-label={props.listening ? 'Stop speaking' : 'Talk'}
+                    aria-label={props.listening ? t('home.micStop') : t('home.micTalk')}
                     aria-pressed={props.listening}
                     onClick={props.onMicPress}
                     className={cn(
@@ -706,19 +700,19 @@ function HomeView(props: {
                     <MicIcon className="h-5 w-5" strokeWidth={2} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  aria-label="Ask"
-                  onClick={props.onSubmit}
-                  className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-ink text-white"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
+<button
+          type="button"
+          aria-label={t('home.ask')}
+          onClick={props.onSubmit}
+          className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-ink text-white"
+        >
+          <Send className="h-4 w-4" />
+        </button>
               </div>
 
               <div className="flex items-center justify-between pl-4 pr-3 py-2.5">
-                <p className="text-[11px] font-semibold text-ink/70">Cook with my fridge's ingredients</p>
-                <Switch on={props.fridgeMode} onChange={props.onToggleFridgeMode} label="Use fridge ingredients" />
+                <p className="text-[11px] font-semibold text-ink/70">{t('home.fridgeLine')}</p>
+                <Switch on={props.fridgeMode} onChange={props.onToggleFridgeMode} label={t('home.fridgeToggle')} />
               </div>
 
           </GlassCard>
@@ -750,6 +744,7 @@ function HomeView(props: {
 }
 
 function ThinkingView({ query, elapsed }: { query: string; elapsed: number }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-col items-center pt-10 text-center">
       <div className="relative flex h-32 w-32 items-center justify-center">
@@ -758,27 +753,26 @@ function ThinkingView({ query, elapsed }: { query: string; elapsed: number }) {
           <span className="h-6 w-6 rounded-full border-2 border-ink/20 border-t-ink/70 [animation:spin_0.8s_linear_infinite]" />
         </div>
       </div>
-      <p className="mt-6 text-[17px] font-semibold">Finding your plate…</p>
+      <p className="mt-6 text-[17px] font-semibold">{t('home.thinkingTitle')}</p>
       {query && <p className="mt-1.5 max-w-[260px] text-[14px] text-ink-soft">“{query}”</p>}
       <div className="mt-5 flex items-center gap-1.5 text-[13px] text-ink-faint">
         <Sparkles className="h-3.5 w-3.5" />
-        {elapsed > 0 ? `Researching recipes… ${elapsed}s` : 'Researching the best recipes to cure your hunger'}
+        {elapsed > 0 ? t('home.researchingElapsed', { elapsed }) : t('home.researchingPrompt')}
       </div>
     </div>
   )
 }
 
 function SocialGuestBanner({ onSignIn }: { onSignIn: () => void }) {
+  const { t } = useI18n()
   return (
     <GlassCard className="flex max-w-[320px] flex-col items-center gap-3 px-6 py-8 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/70">
         <Users className="h-6 w-6 text-ink/40" strokeWidth={1.6} />
       </div>
       <div>
-        <h3 className="text-[16px] font-semibold">Social is for accounts</h3>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
-          Follow friends, share your dishes, and chat in groups. Sign in to get started.
-        </p>
+        <h3 className="text-[16px] font-semibold">{t('socialGuest.title')}</h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{t('socialGuest.body')}</p>
       </div>
       <button
         type="button"
@@ -786,31 +780,33 @@ function SocialGuestBanner({ onSignIn }: { onSignIn: () => void }) {
         className="pressable inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white"
       >
         <LogIn className="h-4 w-4" />
-        Sign in
+        {t('common.signIn')}
       </button>
     </GlassCard>
   )
 }
 
 function GuestBanner({ onSignIn }: { onSignIn: () => void }) {
+  const { t } = useI18n()
   return (
     <GlassCard className="mb-4 flex items-center gap-3 px-4 py-3">
       <div className="flex min-w-0 flex-1 flex-col">
-        <p className="text-[13px] font-semibold leading-snug">You’re not signed in</p>
-        <p className="text-[12px] leading-snug text-ink-soft">You can explore, but nothing will be saved.</p>
+        <p className="text-[13px] font-semibold leading-snug">{t('guest.notSignedIn')}</p>
+        <p className="text-[12px] leading-snug text-ink-soft">{t('guest.exploreOnly')}</p>
       </div>
       <button
         type="button"
         onClick={onSignIn}
         className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white"
       >
-        Sign in
+        {t('common.signIn')}
       </button>
     </GlassCard>
   )
 }
 
 function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n()
   return (
     <GlassCard className="flex items-center gap-3 px-4 py-3">
       <p className="flex-1 text-left text-[13px] leading-snug text-ink-soft">{message}</p>
@@ -820,7 +816,7 @@ function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void 
         className="pressable inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-white"
       >
         <RotateCcw className="h-3.5 w-3.5" />
-        Try again
+        {t('common.retry')}
       </button>
     </GlassCard>
   )

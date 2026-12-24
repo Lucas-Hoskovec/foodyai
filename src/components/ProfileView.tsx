@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChefHat, ChevronDown, Keyboard, Mic as MicIcon, RotateCcw, Send, Sparkles, X } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 interface ProfileViewProps {
@@ -20,27 +21,12 @@ interface ProfileViewProps {
   onRemove: (list: 'likes' | 'dislikes', item: string) => void
 }
 
-const CHEF_LINES = [
-  (speech: string) =>
-    `Well said: “${speech}” — the chef inside my processor mimicked a standing ovation with two circuits.`,
-  (speech: string) => `“${speech}” — noted, archived, and now the fridge is doing a little judging of its own.`,
-  (speech: string) => `Copy that on “${speech}”. My garlic just leaned in, fully invested.`,
-  (speech: string) => `So you said “${speech}”… I've added it to your permanent taste dossier, which is laminated.`,
-  (speech: string) => `Heard you loud and clear: “${speech}”. My appetite is already on its way.`,
-  (speech: string) => `Fair enough — “${speech}” — even my seasoning respects your confidence.`,
-]
+const CHEF_LINE_COUNT = 6
+const CHEF_EMPTY_LINE_COUNT = 4
 
-const CHEF_EMPTY_LINES = [
-  () => 'No taste report yet, but I am fully prepared to pass judgment.',
-  () => 'No intel on your taste buds yet — which is suspicious. Tap the mic.',
-  () => 'Your taste profile remains an unsolved mystery. The chef would love a clue.',
-  () => 'Nothing to snark about yet. Give me a hint and awaken the appetite in me.',
-]
-
-function pickChefLine(lastSpeech: string): string {
-  const bank = lastSpeech.trim() ? CHEF_LINES : CHEF_EMPTY_LINES
-  const index = Math.floor(Math.random() * bank.length)
-  return bank[index](lastSpeech)
+function pickChefIndex(lastSpeech: string): { empty: boolean; index: number } {
+  const empty = !lastSpeech.trim()
+  return { empty, index: Math.floor(Math.random() * (empty ? CHEF_EMPTY_LINE_COUNT : CHEF_LINE_COUNT)) }
 }
 
 function capitalizeAll(text: string): string {
@@ -63,7 +49,12 @@ export function ProfileView({
   onRetry,
   onRemove,
 }: ProfileViewProps) {
-  const overview = useState(() => pickChefLine(lastSpeech))[0]
+  const { t } = useI18n()
+  const chefPick = useState(() => pickChefIndex(lastSpeech))[0]
+  const overview = t(
+    chefPick.empty ? `profile.chefEmpty.${chefPick.index + 1}` : `profile.chef.${chefPick.index + 1}`,
+    { speech: lastSpeech },
+  )
   const [showText, setShowText] = useState(!voiceSupported)
   const [typed, setTyped] = useState('')
 
@@ -79,7 +70,7 @@ export function ProfileView({
         {avatar ? (
           <img
             src={avatar}
-            alt="Profile"
+            alt=""
             className="glass-strong h-12 w-12 rounded-2xl object-cover"
             onError={(e) => {
               ;(e.currentTarget as HTMLImageElement).style.display = 'none'
@@ -93,7 +84,7 @@ export function ProfileView({
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[22px] font-bold leading-tight">{username}</h1>
-            <p className="text-[13px] text-ink-soft">Your personal taste profile</p>
+            <p className="text-[13px] text-ink-soft">{t('profile.subtitle')}</p>
           </div>
         </div>
       </header>
@@ -106,17 +97,17 @@ export function ProfileView({
       </GlassCard>
 
       <Accordion
-        title="Things I like"
+        title={t('profile.likesTitle')}
         items={likes}
-        emptyText="Nothing here yet. Tap the mic and say something like “I love pasta and garlic bread”."
+        emptyText={t('profile.likesEmpty')}
         defaultOpen
         onRemove={(item) => onRemove('likes', item)}
       />
 
       <Accordion
-        title="Things I don't like"
+        title={t('profile.dislikesTitle')}
         items={dislikes}
-        emptyText="Nothing here yet. Tap the mic and say something like “I really don't like mushrooms.”"
+        emptyText={t('profile.dislikesEmpty')}
         onRemove={(item) => onRemove('dislikes', item)}
       />
 
@@ -132,7 +123,7 @@ export function ProfileView({
         {busy && (
           <div className="mb-2 flex items-center gap-1.5 text-[13px] text-ink-soft">
             <span className="h-3.5 w-3.5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" />
-            Updating your taste profile…
+            {t('profile.updating')}
           </div>
         )}
 
@@ -143,7 +134,7 @@ export function ProfileView({
               type="button"
               onClick={onRetry}
               className="pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-white"
-              aria-label="Retry"
+              aria-label={t('profile.retry')}
             >
               <RotateCcw className="h-4 w-4" />
             </button>
@@ -160,13 +151,13 @@ export function ProfileView({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') submitTyped()
                 }}
-                placeholder="e.g. I love pasta but not mushrooms"
+                placeholder={t('profile.placeholder')}
                 enterKeyHint="send"
                 className="h-11 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
               />
               <button
                 type="button"
-                aria-label="Send"
+                aria-label={t('profile.send')}
                 onClick={submitTyped}
                 className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white"
               >
@@ -177,7 +168,7 @@ export function ProfileView({
         ) : voiceSupported ? (
           <button
             type="button"
-            aria-label={listening ? 'Stop speaking' : 'Speak to update your taste profile'}
+            aria-label={listening ? t('home.micStop') : t('profile.micSpeak')}
             aria-pressed={listening}
             onClick={onMicPress}
             className={cn(
@@ -195,19 +186,17 @@ export function ProfileView({
         {voiceSupported && (
           <button
             type="button"
-            aria-label={showText ? 'Talk instead' : 'Type instead'}
+            aria-label={showText ? t('profile.talkInstead') : t('profile.typeInstead')}
             onClick={() => setShowText((prev) => !prev)}
             className="pressable mt-3 inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/60 px-3.5 py-2 text-[12px] font-medium text-ink/70"
           >
             <Keyboard className="h-4 w-4" />
-            {showText ? 'Talk instead' : 'Type instead'}
+            {showText ? t('profile.talkInstead') : t('profile.typeInstead')}
           </button>
         )}
 
         <p className="mt-3 max-w-[260px] text-center text-[13px] leading-snug text-ink-faint">
-          {listening
-            ? 'Listening… tell Foody AI what to add or remove.'
-            : 'Tell Foody AI what you like — or what you don’t.'}
+          {listening ? t('profile.hintListening') : t('profile.hintIdle')}
         </p>
       </div>
     </div>
@@ -228,6 +217,7 @@ function Accordion({
   onRemove: (item: string) => void
 }) {
   const [open, setOpen] = useState(Boolean(defaultOpen))
+  const { t } = useI18n()
   return (
     <GlassCard className="mt-4 overflow-hidden">
       <button
@@ -253,7 +243,7 @@ function Accordion({
                   {capitalizeAll(item)}
                   <button
                     type="button"
-                    aria-label={`Remove ${item}`}
+                    aria-label={t('profile.removeItem', { item })}
                     onClick={() => onRemove(item)}
                     className="pressable flex h-4 w-4 items-center justify-center rounded-full text-ink-faint hover:text-ink"
                   >

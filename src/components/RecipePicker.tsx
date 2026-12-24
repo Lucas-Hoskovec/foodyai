@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bookmark, Check, ChevronRight, Clock, Search } from 'lucide-react'
 import type { Recipe } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { GlassCard } from './GlassCard'
 
 interface RecipePickerProps {
@@ -14,15 +15,16 @@ interface RecipePickerProps {
 
 /** Pick a recipe from Saved or History to attach to a post or send in a group chat. */
 export function RecipePicker({ saved, history, onSelect, onClose }: RecipePickerProps) {
+  const { t } = useI18n()
   const [section, setSection] = useState<'saved' | 'history'>('saved')
   const list = section === 'saved' ? saved : history
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Choose a recipe">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('recipePicker.choose')}>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
       <div className="glass-strong relative flex max-h-[82%] w-full max-w-sm flex-col overflow-hidden rounded-3xl shadow-[var(--shadow-glass)]">
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
-          <h2 className="text-[18px] font-bold">Choose a recipe</h2>
+          <h2 className="text-[18px] font-bold">{t('recipePicker.choose')}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -35,8 +37,8 @@ export function RecipePicker({ saved, history, onSelect, onClose }: RecipePicker
         <GlassCard strong className="mx-4 flex items-center gap-1 p-1">
           {(
             [
-              { key: 'saved', label: 'Saved', icon: <Bookmark className="h-4 w-4" /> },
-              { key: 'history', label: 'History', icon: <Clock className="h-4 w-4" /> },
+              { key: 'saved', label: t('recipePicker.saved'), icon: <Bookmark className="h-4 w-4" /> },
+              { key: 'history', label: t('recipePicker.history'), icon: <Clock className="h-4 w-4" /> },
             ] as const
           ).map((seg) => (
             <button
@@ -59,7 +61,7 @@ export function RecipePicker({ saved, history, onSelect, onClose }: RecipePicker
             <div className="flex flex-col items-center gap-2 py-10 text-center">
               <Search className="h-5 w-5 text-ink-faint" />
               <p className="max-w-[200px] text-[13px] leading-snug text-ink-faint">
-                {section === 'saved' ? 'You have no saved recipes yet.' : 'No recently searched recipes yet.'}
+                {section === 'saved' ? t('recipePicker.noSaved') : t('recipePicker.noHistory')}
               </p>
             </div>
           ) : (
@@ -92,7 +94,7 @@ export function RecipePicker({ saved, history, onSelect, onClose }: RecipePicker
           className="pressable flex h-11 w-full items-center justify-center gap-1.5 rounded-b-3xl bg-ink text-[14px] font-semibold text-white"
         >
           <Check className="h-4 w-4" />
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </div>

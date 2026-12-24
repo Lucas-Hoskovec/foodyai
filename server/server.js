@@ -923,7 +923,7 @@ app.patch('/api/social/groups/:id/messages/:messageId', ah(async (req, res) => {
     res.status(404).json({ error: 'Message not found' })
     return
   }
-  if (message.sender_id !== req.user.id) {
+  if (Number(message.sender_id) !== req.user.id) {
     res.status(403).json({ error: 'You can only edit your own messages' })
     return
   }

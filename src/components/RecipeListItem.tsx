@@ -1,5 +1,6 @@
 import { Bookmark, ChefHat, Clock } from 'lucide-react'
 import type { Recipe } from '@/lib/types'
+import { useI18n } from '@/lib/i18n'
 import { GlassCard } from './GlassCard'
 
 interface RecipeListItemProps {
@@ -10,6 +11,7 @@ interface RecipeListItemProps {
 }
 
 export function RecipeListItem({ recipe, isSaved, onOpen, onToggleSaved }: RecipeListItemProps) {
+  const { t } = useI18n()
   return (
     <GlassCard className="overflow-hidden">
       <button type="button" onClick={onOpen} className="pressable block w-full text-left">
@@ -39,7 +41,6 @@ export function RecipeListItem({ recipe, isSaved, onOpen, onToggleSaved }: Recip
                 </span>
               )}
               {recipe.area && <span>{recipe.area}</span>}
-              <span className="capitalize">{recipe.source}</span>
             </div>
           </div>
 
@@ -50,7 +51,7 @@ export function RecipeListItem({ recipe, isSaved, onOpen, onToggleSaved }: Recip
               onToggleSaved()
             }}
             aria-pressed={isSaved}
-            aria-label={isSaved ? 'Remove from saved' : 'Save recipe'}
+            aria-label={isSaved ? t('recipe.remove') : t('recipe.save')}
             className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/60"
           >
             <Bookmark

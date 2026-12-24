@@ -3,6 +3,7 @@ import type { AuthUser } from '@/lib/api'
 import type { Post, Recipe, SocialUser } from '@/lib/types'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { Avatar } from './Avatar'
 import { CommentsSection } from './CommentsSection'
 import { GlassCard } from './GlassCard'
@@ -23,6 +24,7 @@ interface PostCardProps {
 }
 
 export function PostCard({ post, isSelf, me, onOpenProfile, onOpenRecipe, onToggleLike, onDelete, onOpenComments, showComments = false, onCommentAdded, onCommentDeleted }: PostCardProps) {
+  const { t, tN } = useI18n()
   return (
     <GlassCard strong className="overflow-hidden">
       {/* Author row (tappable → profile) */}
@@ -37,7 +39,7 @@ export function PostCard({ post, isSelf, me, onOpenProfile, onOpenRecipe, onTogg
         {isSelf && (
           <button
             type="button"
-            aria-label="Delete post"
+            aria-label={t('social.deletePost')}
             onClick={onDelete}
             className="pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink/70 hover:bg-red-500/15 hover:text-red-500"
           >
@@ -52,7 +54,7 @@ export function PostCard({ post, isSelf, me, onOpenProfile, onOpenRecipe, onTogg
         <div className="flex items-center gap-3">
           <button
             type="button"
-            aria-label={post.liked ? 'Unlike' : 'Like'}
+            aria-label={post.liked ? t('social.unlike') : t('social.like')}
             aria-pressed={post.liked}
             onClick={onToggleLike}
             className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-ink/[0.05] text-ink"
@@ -60,11 +62,11 @@ export function PostCard({ post, isSelf, me, onOpenProfile, onOpenRecipe, onTogg
             <Heart className={cn('h-[18px] w-[18px]', post.liked && 'fill-red-500 text-red-500')} />
           </button>
           <span className="text-[13px] text-ink-soft">
-            {post.likes} {post.likes === 1 ? 'like' : 'likes'}
+            {tN('social.likes', post.likes)}
           </span>
           <button
             type="button"
-            aria-label="View comments"
+            aria-label={t('social.viewComments')}
             onClick={onOpenComments}
             className="pressable flex h-9 items-center gap-1 rounded-full px-2 text-[13px] text-ink-soft"
           >
@@ -86,7 +88,7 @@ export function PostCard({ post, isSelf, me, onOpenProfile, onOpenRecipe, onTogg
             )}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-semibold text-ink">{post.recipe.title}</span>
-              <span className="block text-[11px] text-ink-soft">Open the recipe in Foody AI</span>
+              <span className="block text-[11px] text-ink-soft">{t('social.openRecipe')}</span>
             </span>
             <Bookmark className="h-4 w-4 shrink-0 text-ink-faint" />
           </button>

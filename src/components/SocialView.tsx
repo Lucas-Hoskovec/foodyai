@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MessageCircle, Plus, Search, Users } from 'lucide-react'
 import type { AuthUser } from '@/lib/api'
 import type { Group, Post, Recipe, SocialUser } from '@/lib/types'
@@ -21,16 +21,21 @@ interface SocialViewProps {
   history: Recipe[]
   social: Social
   onOpenRecipe: (recipe: Recipe) => void
+  onChatOpenChange?: (open: boolean) => void
 }
 
 type View = { name: 'root' } | { name: 'profile'; userId: number } | { name: 'group'; group: Group } | { name: 'groupSettings'; group: Group } | { name: 'post'; post: Post; from: View }
 
-export function SocialView({ me, saved, history, social, onOpenRecipe }: SocialViewProps) {
+export function SocialView({ me, saved, history, social, onOpenRecipe, onChatOpenChange }: SocialViewProps) {
   const [view, setView] = useState<View>({ name: 'root' })
   const [section, setSection] = useState<'feed' | 'groups'>('feed')
   const [searchOpen, setSearchOpen] = useState(false)
   const [createPostOpen, setCreatePostOpen] = useState(false)
   const [createGroupOpen, setCreateGroupOpen] = useState(false)
+
+  useEffect(() => {
+    onChatOpenChange?.(view.name === 'group')
+  }, [view, onChatOpenChange])
 
   const friendIds = useMemo(() => new Set(social.friends.map((f) => f.id)), [social.friends])
 

@@ -1,5 +1,6 @@
 import type { FridgeItem, Intent, Preferences, Recipe } from './types'
 import { nowId, sleep } from './utils'
+import { languageName, type AppLang } from './i18n/languages'
 
 const BASE_URL = import.meta.env.VITE_NIM_BASE_URL ?? '/api/nim'
 export const NIM_MODEL =
@@ -138,6 +139,15 @@ function safeArray(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string').slice(0, 6)
 }
 
+/** Append an output-language rule to a system prompt. English stays untouched. */
+function langRule(lang: AppLang | undefined): string {
+  if (!lang || lang === 'en') return ''
+  return `\n
+IMPORTANT LANGUAGE: Write every piece of user-facing text (dish name, recipe title, ingredient names, measures, steps, tips, dietary and flavor words, preference items, grocery item names) in ${languageName(lang)}.\n
+EXCEPT searchTerm and imageKeywords, which must always stay in simple English because they are used for photo and recipe search.\n
+For grocery scanning and fridge items, keep each "category" an exact value from the allowed list — it is an internal key, never translate it.`
+}
+
 function safeString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
@@ -147,6 +157,7 @@ export async function parseIntent(
   transcript: string,
   prefs?: Preferences,
   fridge?: FridgeItem[],
+  lang?: AppLang,
 ): Promise<Intent> {
   const taste = prefs?.likes.length || prefs?.dislikes.length ? tasteBlock(prefs) : ''
   const fridgeBlock = fridge?.length
@@ -158,7 +169,7 @@ Choose the dish based on THESE ingredients first: pick the best dish that can be
   const content = await limiter.schedule(() =>
     chatCompletion(
       [
-        { role: 'system', content: PARSE_SYSTEM + taste },
+        { role: 'system', content: PARSE_SYSTEM + taste + langRule(lang) },
         { role: 'user', content: transcript + fridgeBlock },
       ],
       0.2,
@@ -308,13 +319,14 @@ export async function generateRecipe(
   intent: Intent,
   prefs?: Preferences,
   fridge?: FridgeItem[],
+  lang?: AppLang,
 ): Promise<Recipe> {
   const prompt = intentPrompt(intent, prefs, fridge)
 
   const content = await limiter.schedule(() =>
     chatCompletion(
       [
-        { role: 'system', content: RECIPE_SYSTEM },
+        { role: 'system', content: RECIPE_SYSTEM + langRule(lang) },
         { role: 'user', content: prompt },
       ],
       0.4,
@@ -345,11 +357,15 @@ Respond with ONLY a JSON object, no markdown, matching exactly:
 Both arrays must contain the ENTIRE updated list (existing items plus any changes), not just the new ones.`
 
 /** Update the user's food-preferences from a spoken/text update. */
-export async function updatePreferences(transcript: string, current: Preferences): Promise<Preferences> {
+export async function updatePreferences(
+  transcript: string,
+  current: Preferences,
+  lang?: AppLang,
+): Promise<Preferences> {
   const content = await limiter.schedule(() =>
     chatCompletion(
       [
-        { role: 'system', content: PREFS_SYSTEM },
+        { role: 'system', content: PREFS_SYSTEM + langRule(lang) },
         {
           role: 'user',
           content: `Current likes: ${current.likes.join(', ') || '(none)'}\nCurrent dislikes: ${
@@ -417,14 +433,18 @@ The items array must contain the ENTIRE updated fridge (existing items plus any 
 const FRIDGE_MAX_ITEMS = 60
 
 /** Update the user's fridge inventory from a spoken/text statement. */
-export async function updateFridge(transcript: string, current: FridgeItem[]): Promise<FridgeItem[]> {
+export async function updateFridge(
+  transcript: string,
+  current: FridgeItem[],
+  lang?: AppLang,
+): Promise<FridgeItem[]> {
   const content = await limiter.schedule(() => {
     const lines = current.length
       ? current.map((item) => `${item.amount ? `${item.amount} ` : ''}${item.name}`).join('; ')
       : '(empty)'
     return chatCompletion(
       [
-        { role: 'system', content: FRIDGE_SYSTEM },
+        { role: 'system', content: FRIDGE_SYSTEM + langRule(lang) },
         {
           role: 'user',
           content: `Current fridge: ${lines}\n\nWhat the user said: ${transcript}`,

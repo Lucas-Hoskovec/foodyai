@@ -5,6 +5,7 @@ import type { AuthUser } from '@/lib/api'
 import type { Comment } from '@/lib/types'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { Avatar } from './Avatar'
 
 interface CommentsSectionProps {
@@ -19,6 +20,7 @@ interface CommentsSectionProps {
 
 /** Comment list for a post plus a small composer. */
 export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onCommentDeleted, preview = false }: CommentsSectionProps) {
+  const { t, tN } = useI18n()
   const [comments, setComments] = useState<Comment[]>([])
   const [expanded, setExpanded] = useState(false)
   const [text, setText] = useState('')
@@ -32,11 +34,11 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
     try {
       setComments(await api.socialComments(postId))
     } catch (err) {
-      if (!silent) setError(err instanceof Error ? err.message : 'Could not load comments')
+      if (!silent) setError(err instanceof Error ? err.message : t('social.loadCommentsError'))
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [postId])
+  }, [postId, t])
 
   useEffect(() => {
     void load()
@@ -59,7 +61,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
       setText('')
       onCommentAdded?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not post comment')
+      setError(err instanceof Error ? err.message : t('social.postCommentError'))
     } finally {
       setBusy(false)
     }
@@ -71,7 +73,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
       await api.socialDeleteComment(postId, comment.id)
       onCommentDeleted?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete comment')
+      setError(err instanceof Error ? err.message : t('social.deleteCommentError'))
       void load()
     }
   }
@@ -96,7 +98,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
       <div className="flex items-center gap-2 px-1">
         <MessageCircle className="h-4 w-4 text-ink-soft" />
         <h3 className="text-[14px] font-semibold">
-          {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+          {tN('social.commentsTitle', comments.length)}
         </h3>
       </div>
 
@@ -112,13 +114,13 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
             onKeyDown={(e) => {
               if (e.key === 'Enter') void send()
             }}
-            placeholder="Add a comment…"
+            placeholder={t('social.addComment')}
             maxLength={500}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
           />
           <button
             type="button"
-            aria-label="Post comment"
+            aria-label={t('social.postComment')}
             disabled={!text.trim() || busy}
             onClick={() => void send()}
             className={cn(
@@ -135,7 +137,9 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
           <span className="h-5 w-5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" />
         </div>
       ) : comments.length === 0 ? (
-        <p className="px-1 pt-4 text-[13px] text-ink-faint">{me ? 'Be the first to comment.' : 'No comments yet.'}</p>
+        <p className="px-1 pt-4 text-[13px] text-ink-faint">
+          {me ? t('social.beFirstComment') : t('social.noComments')}
+        </p>
       ) : (
         <>
           <ul className="mt-2 flex flex-col gap-3">
@@ -153,7 +157,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
                     {canDelete(comment) && (
                       <button
                         type="button"
-                        aria-label="Delete comment"
+                        aria-label={t('social.deleteComment')}
                         onClick={() => void remove(comment)}
                         className="pressable ml-auto flex h-7 w-7 shrink-0 -mr-1 items-center justify-center rounded-full bg-red-500/15 text-red-500 hover:bg-red-500 hover:text-white"
                       >
@@ -176,12 +180,12 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
               {expanded ? (
                 <>
                   <ChevronUp className="h-4 w-4" />
-                  Show less
+                  {t('social.showLess')}
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-4 w-4" />
-                  Show {comments.length - visible.length} more {comments.length - visible.length === 1 ? 'comment' : 'comments'}
+                  {tN('social.showMore', comments.length - visible.length)}
                 </>
               )}
             </button>
