@@ -3,6 +3,7 @@ import { ArrowLeft, ChefHat, Eye, EyeOff, Loader2, ShieldCheck, X } from 'lucide
 import { GlassCard } from '@/components/GlassCard'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
+import { SECURITY_QUESTIONS } from '@/lib/securityQuestions'
 import { useI18n } from '@/lib/i18n'
 
 type Route =
@@ -373,6 +374,7 @@ function SecurityStep({
 }) {
   const { t, securityQuestions } = useI18n()
   const [question, setQuestion] = useState(securityQuestions[0])
+  const englishQuestion = SECURITY_QUESTIONS[securityQuestions.indexOf(question)]
   const [answer, setAnswer] = useState('')
   return (
     <>
@@ -401,7 +403,7 @@ function SecurityStep({
           placeholder={t('auth.answerPlaceholder')}
           className="input"
           onKeyDown={(e) => {
-            if (e.key === 'Enter') onSubmit(question, answer.trim())
+            if (e.key === 'Enter') onSubmit(englishQuestion, answer.trim())
           }}
         />
       </Field>
@@ -410,7 +412,7 @@ function SecurityStep({
         label={t('common.createAccount')}
         busy={busy}
         disabled={!answer.trim()}
-        onClick={() => onSubmit(question, answer.trim())}
+        onClick={() => onSubmit(englishQuestion, answer.trim())}
       />
       <button type="button" onClick={onBack} className="pressable mt-4 w-full text-center text-[13px] font-semibold text-ink-soft hover:text-ink">
         {t('common.back')}
