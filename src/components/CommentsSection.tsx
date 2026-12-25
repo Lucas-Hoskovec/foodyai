@@ -32,7 +32,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
     if (!silent) setLoading(true)
     setError(null)
     try {
-      setComments(await api.socialComments(postId))
+      setComments((await api.socialComments(postId)).sort((a, b) => b.createdAt - a.createdAt))
     } catch (err) {
       if (!silent) setError(err instanceof Error ? err.message : t('social.loadCommentsError'))
     } finally {
@@ -57,7 +57,7 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
     setError(null)
     try {
       const comment = await api.socialComment(postId, body)
-      setComments((prev) => [...prev, comment])
+      setComments((prev) => [comment, ...prev])
       setText('')
       onCommentAdded?.()
     } catch (err) {
@@ -86,9 +86,9 @@ export function CommentsSection({ postId, me, onOpenProfile, onCommentAdded, onC
 
   const visible = (() => {
     if (expanded || comments.length === 0) return comments
-    const top = comments[comments.length - 1]
+    const top = comments[0]
     if (!me) return [top]
-    const lastMine = [...comments].reverse().find((c) => c.user.id === me.id)
+    const lastMine = comments.find((c) => c.user.id === me.id)
     if (!lastMine || lastMine.id === top.id) return [top]
     return [top, lastMine]
   })()

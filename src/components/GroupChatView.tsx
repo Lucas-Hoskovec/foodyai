@@ -296,7 +296,7 @@ export function GroupChatView({
         </button>
       </header>
 
-      <div ref={scrollRef} onScroll={onScroll} className="mt-4 flex-1 space-y-3 overflow-y-auto no-scrollbar pb-4">
+      <div ref={scrollRef} onScroll={onScroll} className="mt-4 flex-1 space-y-3 overflow-y-auto no-scrollbar pb-24">
         {!group && <div className="flex justify-center py-10"><span className="h-5 w-5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" /></div>}
         {group && messages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-10">
@@ -333,7 +333,7 @@ export function GroupChatView({
 
       {error && <p className="pb-1 text-center text-[12px] text-red-500">{error}</p>}
 
-      <div className="sticky bottom-0 rounded-full glass-strong p-1.5 shadow-[var(--shadow-glass)]">
+      <div className="fixed bottom-0 left-0 right-0 z-40 rounded-[var(--radius-glass)] glass-strong px-2 py-1.5 shadow-[var(--shadow-glass)]">
         {(replyTo || editing) && (
           <div className="flex items-center gap-2 pb-1.5 pl-3">
             {replyTo && (
@@ -360,7 +360,7 @@ export function GroupChatView({
           </div>
         )}
 
-        <div className="flex items-center gap-1 pl-4">
+        <div className="flex items-center gap-2 pl-4">
           <input
             type="text"
             value={draft}
