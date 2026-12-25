@@ -333,7 +333,7 @@ export function GroupChatView({
 
       {error && <p className="pb-1 text-center text-[12px] text-red-500">{error}</p>}
 
-      <div className="fixed bottom-[max(env(safe-area-inset-bottom),14px)] left-0 right-0 z-40 rounded-[var(--radius-glass)] glass-strong px-2 py-1.5 shadow-[var(--shadow-glass)]">
+      <div className="fixed bottom-[max(env(safe-area-inset-bottom),14px)] left-0 right-0 z-40 max-w-[calc(100vw-32px)] mx-auto rounded-[var(--radius-glass)] glass-strong px-2 py-1.5 shadow-[var(--shadow-glass)]">
         {(replyTo || editing) && (
           <div className="flex items-center gap-2 pb-1.5 pl-3">
             {replyTo && (
