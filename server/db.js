@@ -641,6 +641,13 @@ export async function updateGroupMessageText(messageId, text) {
   )
 }
 
+export async function updateGroupMessageRecipe(messageId, recipeJson) {
+  await pool.query(
+    `UPDATE group_messages SET recipe_json = $2, edited_at = $3 WHERE id = $1`,
+    [String(messageId), recipeJson, Date.now()],
+  )
+}
+
 export async function softDeleteGroupMessage(messageId) {
   await pool.query(
     `UPDATE group_messages SET deleted_at = $2 WHERE id = $1`,

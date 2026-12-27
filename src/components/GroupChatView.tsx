@@ -1,4 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Fragment, useCallback, useEffect, useMemo, useRef, useState,
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react'
 import {
   ArrowLeft, Bookmark, Check, CheckCheck, Copy, Image as ImageIcon, Pencil, Repeat, Reply, Send, Settings2,
   Smile, Trash2, Users, X,
@@ -23,7 +26,7 @@ interface GroupChatViewProps {
 
 const EMOJI = ['😀','😂','😍','🥰','😎','🤔','😭','🥺','😅','😊','🔥','❤️','💯','👍','👏','🙏','🎉','🤝','🍕','🍔','🌮','🍣','🥗','🍰','☕','🍺','🥂','🍎','🥑','🍋','🧀','🥐','🎂','🍿','🥡','💬','📷','✨','🎯','👋']
 
-/** Single tap on a message to open its actions. */
+/** Right-click (desktop) or long-press (touch) a message to open its actions. */
 
 function dayLabel(dayTs: number) {
   const now = new Date()
@@ -67,6 +70,7 @@ export function GroupChatView({
   const [editing, setEditing] = useState<GroupMessage | null>(null)
   const [actionTarget, setActionTarget] = useState<GroupMessage | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<GroupMessage | null>(null)
+  const [editingRecipeFor, setEditingRecipeFor] = useState<GroupMessage | null>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
@@ -232,6 +236,16 @@ export function GroupChatView({
       setMessages((prev) => [...prev, msg])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not re-send recipe')
+    }
+  }
+
+  const changeRecipeMessage = async (message: GroupMessage, recipe: Recipe) => {
+    setEditingRecipeFor(null)
+    try {
+      const msg = await api.socialEditMessageRecipe(groupId, message.id, recipe)
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change recipe')
     }
   }
 
@@ -405,6 +419,15 @@ export function GroupChatView({
       </div>
 
       {picking && <RecipePicker title="Send a recipe" saved={saved} history={history} onSelect={sendRecipe} onClose={() => setPicking(false)} />}
+      {editingRecipeFor && (
+        <RecipePicker
+          title="Change recipe"
+          saved={saved}
+          history={history}
+          onSelect={(recipe) => void changeRecipeMessage(editingRecipeFor, recipe)}
+          onClose={() => setEditingRecipeFor(null)}
+        />
+      )}
 
       {sheet && group && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -426,6 +449,13 @@ export function GroupChatView({
               )}
               {sheetEntry?.canEdit && (
                 <SheetButton icon={<Pencil className="h-4 w-4" />} label="Edit" onClick={() => startEditing(sheet)} />
+              )}
+              {sheet.type === 'recipe' && sheet.sender.id === meId && !sheet.deletedAt && (
+                <SheetButton
+                  icon={<Pencil className="h-4 w-4" />}
+                  label="Change recipe"
+                  onClick={() => { setEditingRecipeFor(sheet); setActionTarget(null) }}
+                />
               )}
               {sheet.sender.id === meId && readNames.length > 0 && (
                 <div className="px-3 py-2">
@@ -503,9 +533,61 @@ function MessageRow({
   onOpenProfile: (user: SocialUser) => void
   onOpenRecipe: (recipe: Recipe) => void
 }) {
-  const openAction = (ev: { stopPropagation?: () => void }) => {
-    ev.stopPropagation?.()
+  const longPressTimer = useRef<number | null>(null)
+  const pressStart = useRef<{ x: number; y: number } | null>(null)
+  const suppressClickUntil = useRef(0)
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+    pressStart.current = null
+  }
+
+  useEffect(() => () => {
+    if (longPressTimer.current !== null) window.clearTimeout(longPressTimer.current)
+  }, [])
+
+  // Actions open only on right-click (desktop) or long-press (touch).
+  const handleContextMenu = (ev: ReactMouseEvent) => {
+    ev.preventDefault()
+    ev.stopPropagation()
+    cancelLongPress()
+    suppressClickUntil.current = Date.now() + 500
     onHold()
+  }
+
+  const handlePointerDown = (ev: ReactPointerEvent) => {
+    if (ev.pointerType === 'mouse') return
+    cancelLongPress()
+    suppressClickUntil.current = 0
+    pressStart.current = { x: ev.clientX, y: ev.clientY }
+    longPressTimer.current = window.setTimeout(() => {
+      longPressTimer.current = null
+      pressStart.current = null
+      suppressClickUntil.current = Date.now() + 1000
+      onHold()
+    }, 500)
+  }
+
+  const handlePointerMove = (ev: ReactPointerEvent) => {
+    const start = pressStart.current
+    if (!start) return
+    if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) cancelLongPress()
+  }
+
+  const handlePointerEnd = () => {
+    if (longPressTimer.current !== null) cancelLongPress()
+  }
+
+  const interactionProps = {
+    onContextMenu: handleContextMenu,
+    onPointerDown: handlePointerDown,
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerEnd,
+    onPointerCancel: cancelLongPress,
+    onPointerLeave: cancelLongPress,
   }
 
   if (message.deletedAt) {
@@ -527,7 +609,10 @@ function MessageRow({
           <span className="text-[12px] font-medium text-ink-soft">{message.sender.username}</span>
         </button>
       )}
-      <div className={cn('flex max-w-[75%] flex-col', self ? 'items-end' : 'items-start')}>
+      <div
+        {...interactionProps}
+        className={cn('flex max-w-[75%] select-none flex-col [-webkit-touch-callout:none]', self ? 'items-end' : 'items-start')}
+      >
         {message.replyTo && (
           <div className={cn('mb-1 max-w-[260px] rounded-lg px-2 py-1', self ? 'bg-white/15' : 'bg-black/[0.06]')}>
             <span className={cn('block text-[11px] font-semibold', self ? 'text-white/90' : 'text-ink-soft')}>{message.replyTo.sender.username}</span>
@@ -535,17 +620,28 @@ function MessageRow({
           </div>
         )}
         {message.type === 'image' ? (
-          <img src={message.image} alt="" onClick={openAction} className="pressable max-h-64 w-52 rounded-2xl object-cover" />
+          <img src={message.image} alt="" draggable={false} className="pressable max-h-64 w-52 rounded-2xl object-cover" />
         ) : message.type === 'recipe' && message.recipe ? (
-          <button type="button" onClick={(ev) => { ev.stopPropagation(); onOpenRecipe(message.recipe!) }} className="pressable max-w-[260px] overflow-hidden rounded-2xl bg-ink text-left text-white">
-            {message.recipe.image && <img src={message.recipe.image} alt="" className="h-28 w-full object-cover" />}
+          <button
+            type="button"
+            onClick={(ev) => {
+              ev.stopPropagation()
+              if (Date.now() < suppressClickUntil.current) {
+                ev.preventDefault()
+                return
+              }
+              onOpenRecipe(message.recipe!)
+            }}
+            className="pressable max-w-[260px] overflow-hidden rounded-2xl bg-ink text-left text-white"
+          >
+            {message.recipe.image && <img src={message.recipe.image} alt="" draggable={false} className="h-28 w-full object-cover" />}
             <span className="flex items-center gap-2 px-3 py-2.5">
               <Bookmark className="h-4 w-4 shrink-0" />
               <span className="truncate text-[13px] font-semibold">{message.recipe.title}</span>
             </span>
           </button>
         ) : (
-          <div onClick={openAction} className={cn('pressable rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug', self ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-ink/[0.06] text-ink')}>
+          <div className={cn('pressable rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug', self ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-ink/[0.06] text-ink')}>
             <p className="whitespace-pre-wrap break-words">{message.text}</p>
           </div>
         )}

@@ -358,6 +358,16 @@ export const api = {
     return body.message
   },
 
+  /** Replace the recipe attached to one of my own recipe messages. */
+  async socialEditMessageRecipe(groupId: string, messageId: string, recipe: Recipe): Promise<GroupMessage> {
+    const body = (await request(
+      `/api/social/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}`,
+      jsonInit('PATCH', { recipe }),
+    )) as { message?: GroupMessage }
+    if (!body.message) throw new Error('Could not edit message')
+    return body.message
+  },
+
   /** Soft-delete a message for everyone (sender or admin). */
   async socialDeleteMessage(groupId: string, messageId: string): Promise<void> {
     await request(`/api/social/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' })

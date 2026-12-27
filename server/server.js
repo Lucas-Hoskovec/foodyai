@@ -47,7 +47,7 @@ import {
   searchUsers, createFriendRequest, getFriendRequest, listIncomingRequests, deleteFriendRequest, addFriendship,
   removeFriendship, listFriends, isFriend, deleteFriendRequestByPair, createPost, listFeed, listPostsByUser, deletePost, toggleLike, unlike,
   totalLikes, createComment, listCommentsByPost, deleteCommentIfOwner, createGroup, addGroupMember, removeGroupMember, listMyGroups, getGroup, getGroupMembers,
-  isGroupMember, createGroupMessage, listGroupMessages, getGroupMessageForCheck, updateGroupMessageText, softDeleteGroupMessage, setLastRead,
+  isGroupMember, createGroupMessage, listGroupMessages, getGroupMessageForCheck, updateGroupMessageText, updateGroupMessageRecipe, softDeleteGroupMessage, setLastRead,
   updateGroup, transferOwnership, deleteGroup,
 } from './db.js'
 
@@ -911,7 +911,7 @@ app.post('/api/social/groups/:id/messages/:messageId/read', ah(async (req, res) 
   res.json({ ok: true })
 }))
 
-/** Edit one of my own text messages (any time). Body: { text }. */
+/** Edit one of my own messages (any time): text messages get { text }, recipe messages get { recipe }. */
 app.patch('/api/social/groups/:id/messages/:messageId', ah(async (req, res) => {
   const membership = await isGroupMember(req.params.id, req.user.id)
   if (!membership) {
@@ -927,20 +927,28 @@ app.patch('/api/social/groups/:id/messages/:messageId', ah(async (req, res) => {
     res.status(403).json({ error: 'You can only edit your own messages' })
     return
   }
-  if (message.type !== 'text') {
-    res.status(400).json({ error: 'Only text messages can be edited' })
-    return
-  }
   if (message.deleted_at) {
     res.status(400).json({ error: 'This message was deleted' })
     return
   }
-  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
-  if (!text || text.length > 1000) {
-    res.status(400).json({ error: 'A message between 1 and 1000 characters is required' })
+  if (message.type === 'text') {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
+    if (!text || text.length > 1000) {
+      res.status(400).json({ error: 'A message between 1 and 1000 characters is required' })
+      return
+    }
+    await updateGroupMessageText(req.params.messageId, text)
+  } else if (message.type === 'recipe') {
+    const recipe = req.body?.recipe
+    if (!recipe || typeof recipe?.id !== 'string' || !recipe.title) {
+      res.status(400).json({ error: 'A valid recipe is required' })
+      return
+    }
+    await updateGroupMessageRecipe(req.params.messageId, JSON.stringify(recipe))
+  } else {
+    res.status(400).json({ error: 'Only text and recipe messages can be edited' })
     return
   }
-  await updateGroupMessageText(req.params.messageId, text)
   const messages = await listGroupMessages(req.params.id)
   res.json({ message: messages.find((m) => m.id === req.params.messageId) })
 }))
