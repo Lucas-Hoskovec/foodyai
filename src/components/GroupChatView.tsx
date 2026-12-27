@@ -26,6 +26,29 @@ interface GroupChatViewProps {
 
 const EMOJI = ['😀','😂','😍','🥰','😎','🤔','😭','🥺','😅','😊','🔥','❤️','💯','👍','👏','🙏','🎉','🤝','🍕','🍔','🌮','🍣','🥗','🍰','☕','🍺','🥂','🍎','🥑','🍋','🧀','🥐','🎂','🍿','🥡','💬','📷','✨','🎯','👋']
 
+const VIEWER_MIN_SCALE = 1
+const VIEWER_MAX_SCALE = 5
+
+type ViewerGesture =
+  | {
+      mode: 'pan'
+      pointerId: number
+      startX: number
+      startY: number
+      startT: { x: number; y: number }
+      startScale: number
+      moved: boolean
+      button: number
+      pointerType: string
+    }
+  | {
+      mode: 'pinch'
+      startDist: number
+      startScale: number
+      startT: { x: number; y: number }
+      startMid: { x: number; y: number }
+    }
+
 /** Right-click (desktop) or long-press (touch) a message to open its actions. */
 
 function dayLabel(dayTs: number) {
@@ -80,6 +103,45 @@ export function GroupChatView({
   const lastReadAtRef = useRef(0)
   const typingSentRef = useRef(false)
   const lastHeartbeatRef = useRef(0)
+
+  // Fullscreen photo viewer (pinch/wheel zoom + drag pan).
+  const [viewerTransform, setViewerTransform] = useState({ scale: 1, x: 0, y: 0 })
+  const viewerRef = useRef<HTMLDivElement>(null)
+  const viewerImgRef = useRef<HTMLImageElement>(null)
+  const viewerTransformRef = useRef({ scale: 1, x: 0, y: 0 })
+  const viewerPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const viewerGestureRef = useRef<ViewerGesture | null>(null)
+  const viewerMovedRef = useRef(false)
+
+  const applyViewerTransform = useCallback((next: { scale: number; x: number; y: number }) => {
+    viewerTransformRef.current = next
+    setViewerTransform(next)
+  }, [])
+
+  const clampViewerTransform = useCallback((t: { scale: number; x: number; y: number }) => {
+    if (t.scale <= VIEWER_MIN_SCALE) return { scale: 1, x: 0, y: 0 }
+    const img = viewerImgRef.current
+    const maxX = img ? Math.max(0, (img.offsetWidth * t.scale - window.innerWidth) / 2) : 0
+    const maxY = img ? Math.max(0, (img.offsetHeight * t.scale - window.innerHeight) / 2) : 0
+    return {
+      scale: t.scale,
+      x: Math.max(-maxX, Math.min(maxX, t.x)),
+      y: Math.max(-maxY, Math.min(maxY, t.y)),
+    }
+  }, [])
+
+  const zoomViewerAt = useCallback((nextScale: number, fx: number, fy: number) => {
+    const cur = viewerTransformRef.current
+    const scale = Math.max(VIEWER_MIN_SCALE, Math.min(VIEWER_MAX_SCALE, nextScale))
+    const r = scale / cur.scale
+    const dx = fx - window.innerWidth / 2
+    const dy = fy - window.innerHeight / 2
+    applyViewerTransform(clampViewerTransform({
+      scale,
+      x: (1 - r) * dx + r * cur.x,
+      y: (1 - r) * dy + r * cur.y,
+    }))
+  }, [applyViewerTransform, clampViewerTransform])
 
   const loadGroup = useCallback(async () => {
     try {
@@ -139,6 +201,27 @@ export function GroupChatView({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [viewerImage])
+
+  // Reset zoom/pan whenever a different photo is opened.
+  useEffect(() => {
+    viewerPointersRef.current.clear()
+    viewerGestureRef.current = null
+    viewerMovedRef.current = false
+    applyViewerTransform({ scale: 1, x: 0, y: 0 })
+  }, [viewerImage, applyViewerTransform])
+
+  // Mouse wheel / trackpad pinch zoom around the cursor.
+  useEffect(() => {
+    const el = viewerRef.current
+    if (!viewerImage || !el) return
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault()
+      const factor = Math.exp(-ev.deltaY * 0.002)
+      zoomViewerAt(viewerTransformRef.current.scale * factor, ev.clientX, ev.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [viewerImage, zoomViewerAt])
 
   // Typing heartbeat while composing (throttled), cleared when the draft empties.
   useEffect(() => {
@@ -292,6 +375,119 @@ export function GroupChatView({
   const sheet = actionTarget
   const sheetEntry = sheet ? { canEdit: sheet.type === 'text' && sheet.sender.id === meId, canDelete: Boolean(group?.isAdmin) || sheet.sender.id === meId } : null
   const readNames = sheet ? (sheet.readBy ?? []).filter((id) => id !== meId).map((id) => memberNames.get(id)).filter((n): n is string => Boolean(n)) : []
+
+  const beginViewerPan = (pointerId: number, button: number, pointerType: string) => {
+    const point = viewerPointersRef.current.get(pointerId)
+    if (!point) return
+    const cur = viewerTransformRef.current
+    viewerGestureRef.current = {
+      mode: 'pan',
+      pointerId,
+      startX: point.x,
+      startY: point.y,
+      startT: { x: cur.x, y: cur.y },
+      startScale: cur.scale,
+      moved: false,
+      button,
+      pointerType,
+    }
+  }
+
+  const beginViewerPinch = () => {
+    const pts = [...viewerPointersRef.current.values()]
+    if (pts.length < 2) return
+    const [a, b] = pts
+    const cur = viewerTransformRef.current
+    viewerGestureRef.current = {
+      mode: 'pinch',
+      startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      startScale: cur.scale,
+      startT: { x: cur.x, y: cur.y },
+      startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    }
+  }
+
+  const handleViewerPointerDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if ((ev.target as HTMLElement).closest('button')) return
+    if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 1) return
+    if (ev.pointerType === 'mouse' && ev.button === 1) ev.preventDefault()
+    viewerMovedRef.current = false
+    viewerPointersRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+    if (viewerPointersRef.current.size === 1) {
+      beginViewerPan(ev.pointerId, ev.button, ev.pointerType)
+    } else if (viewerPointersRef.current.size === 2) {
+      beginViewerPinch()
+    }
+  }
+
+  const handleViewerPointerMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const pointers = viewerPointersRef.current
+    if (!pointers.has(ev.pointerId)) return
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+    const gesture = viewerGestureRef.current
+    if (!gesture) return
+    if (gesture.mode === 'pinch') {
+      if (pointers.size < 2) return
+      const [a, b] = [...pointers.values()]
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+      const midX = (a.x + b.x) / 2
+      const midY = (a.y + b.y) / 2
+      const scale = Math.max(VIEWER_MIN_SCALE, Math.min(VIEWER_MAX_SCALE, gesture.startScale * (dist / gesture.startDist)))
+      const r = scale / gesture.startScale
+      const cx = window.innerWidth / 2
+      const cy = window.innerHeight / 2
+      applyViewerTransform(clampViewerTransform({
+        scale,
+        x: (midX - cx) - r * (gesture.startMid.x - cx - gesture.startT.x),
+        y: (midY - cy) - r * (gesture.startMid.y - cy - gesture.startT.y),
+      }))
+      viewerMovedRef.current = true
+      return
+    }
+    if (gesture.pointerId !== ev.pointerId) return
+    const dx = ev.clientX - gesture.startX
+    const dy = ev.clientY - gesture.startY
+    if (!gesture.moved && Math.hypot(dx, dy) > 6) gesture.moved = true
+    if (gesture.moved) viewerMovedRef.current = true
+    if (gesture.startScale > VIEWER_MIN_SCALE && gesture.moved) {
+      applyViewerTransform(clampViewerTransform({
+        scale: gesture.startScale,
+        x: gesture.startT.x + dx,
+        y: gesture.startT.y + dy,
+      }))
+    }
+  }
+
+  const handleViewerPointerUp = (ev: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+    const pointers = viewerPointersRef.current
+    if (!pointers.has(ev.pointerId)) return
+    const gesture = viewerGestureRef.current
+    pointers.delete(ev.pointerId)
+    if (!cancelled && gesture?.mode === 'pan' && gesture.pointerId === ev.pointerId && gesture.pointerType === 'mouse' && gesture.button === 1 && !gesture.moved) {
+      // Middle-button click toggles zoom at the cursor.
+      if (viewerTransformRef.current.scale > VIEWER_MIN_SCALE + 0.05) {
+        applyViewerTransform({ scale: 1, x: 0, y: 0 })
+      } else {
+        zoomViewerAt(2.5, ev.clientX, ev.clientY)
+      }
+    }
+    if (pointers.size === 1) {
+      const [remainingId] = [...pointers.keys()]
+      beginViewerPan(remainingId, 0, 'touch')
+    } else if (pointers.size === 0) {
+      viewerGestureRef.current = null
+    } else {
+      beginViewerPinch()
+    }
+  }
+
+  const toggleViewerZoomAt = (fx: number, fy: number) => {
+    if (viewerTransformRef.current.scale > VIEWER_MIN_SCALE + 0.05) {
+      applyViewerTransform({ scale: 1, x: 0, y: 0 })
+    } else {
+      zoomViewerAt(2.5, fx, fy)
+    }
+  }
 
   return (
     <div className="flex min-h-full flex-col pb-2">
@@ -516,24 +712,46 @@ export function GroupChatView({
 
       {viewerImage && (
         <div
+          ref={viewerRef}
           role="dialog"
           aria-modal="true"
           aria-label="Photo"
-          onClick={() => setViewerImage(null)}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4"
+          onClick={(ev) => {
+            if (ev.target === ev.currentTarget && !viewerMovedRef.current) setViewerImage(null)
+          }}
+          onPointerDown={handleViewerPointerDown}
+          onPointerMove={handleViewerPointerMove}
+          onPointerUp={(ev) => handleViewerPointerUp(ev)}
+          onPointerCancel={(ev) => handleViewerPointerUp(ev, true)}
+          onPointerLeave={(ev) => { if (ev.pointerType === 'mouse') handleViewerPointerUp(ev, true) }}
+          onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }}
+          onAuxClick={(ev) => { if (ev.button === 1) ev.preventDefault() }}
+          className="fixed inset-0 z-[70] flex touch-none select-none items-center justify-center overflow-hidden bg-black/90 p-4 [-webkit-touch-callout:none]"
         >
           <img
+            ref={viewerImgRef}
             src={viewerImage}
             alt=""
             draggable={false}
             onClick={(ev) => ev.stopPropagation()}
-            className="max-h-full max-w-full rounded-lg object-contain"
+            onDoubleClick={(ev) => {
+              ev.stopPropagation()
+              toggleViewerZoomAt(ev.clientX, ev.clientY)
+            }}
+            style={{
+              transform: `translate3d(${viewerTransform.x}px, ${viewerTransform.y}px, 0) scale(${viewerTransform.scale})`,
+              transformOrigin: 'center center',
+            }}
+            className={cn(
+              'max-h-full max-w-full rounded-lg object-contain',
+              viewerTransform.scale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in',
+            )}
           />
           <button
             type="button"
             aria-label="Close photo"
             onClick={(ev) => { ev.stopPropagation(); setViewerImage(null) }}
-            className="pressable absolute right-4 top-[calc(env(safe-area-inset-top)+12px)] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
+            className="pressable absolute right-4 top-[calc(env(safe-area-inset-top)+12px)] z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
           >
             <X className="h-5 w-5" />
           </button>
