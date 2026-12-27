@@ -172,6 +172,28 @@
   }
 }
 
+/*
+ * Installed-app (Home Screen PWA) viewport fix.
+ *
+ * On iOS, a standalone web app using `black-translucent` + `viewport-fit=cover`
+ * launches with a layout viewport that is shorter than the physical screen by
+ * the status-bar height (WebKit bugs 254868 / 301994 / 313800). Sizing the
+ * shell with `100%` / `100dvh` follows that short viewport, leaving a blank
+ * system-painted strip below the tab bar. `100vh` is still the full screen
+ * height in standalone mode, so iOS grows the web view to the real bottom edge.
+ * Scoped to standalone/fullscreen so browser tabs keep dynamic viewport sizing.
+ */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body,
+  #root {
+    height: 100vh;
+  }
+  #root {
+    min-height: 100vh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
