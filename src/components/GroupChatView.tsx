@@ -1,5 +1,5 @@
 import {
-  Fragment, useCallback, useEffect, useMemo, useRef, useState,
+  Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import {
@@ -100,6 +100,7 @@ export function GroupChatView({
   const fileRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const nearBottomRef = useRef(true)
+  const didInitialScrollRef = useRef(false)
   const lastReadAtRef = useRef(0)
   const typingSentRef = useRef(false)
   const lastHeartbeatRef = useRef(0)
@@ -243,11 +244,34 @@ export function GroupChatView({
     nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
   }
 
-  useEffect(() => {
-    if (nearBottomRef.current) {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+  const pinToBottom = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || !nearBottomRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [])
+
+  // Reset the initial-scroll flag whenever the opened group changes.
+  useLayoutEffect(() => {
+    didInitialScrollRef.current = false
+    nearBottomRef.current = true
+  }, [groupId])
+
+  const lastMessageId = messages[messages.length - 1]?.id ?? null
+
+  // Open the conversation at the newest message; afterwards follow new messages only while near the bottom.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || messages.length === 0) return
+    if (!didInitialScrollRef.current) {
+      didInitialScrollRef.current = true
+      nearBottomRef.current = true
+      el.scrollTop = el.scrollHeight
+      return
     }
-  }, [messages.length])
+    if (nearBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }
+  }, [messages.length, lastMessageId, groupId])
 
   // Mark read up to the newest visible message when we're at the bottom.
   useEffect(() => {
@@ -490,7 +514,7 @@ export function GroupChatView({
   }
 
   return (
-    <div className="flex min-h-full flex-col pb-2">
+    <div className="flex h-full min-h-0 flex-col pb-2">
       <header className="sticky top-0 z-10 flex items-center gap-2 rounded-[var(--radius-glass)] glass-strong px-2 py-1.5 shadow-[var(--shadow-glass)]">
         <button type="button" aria-label="Back" onClick={onBack} className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-ink/[0.06] text-ink">
           <ArrowLeft className="h-5 w-5" />
@@ -516,7 +540,7 @@ export function GroupChatView({
         </button>
       </header>
 
-      <div ref={scrollRef} onScroll={onScroll} className="mt-4 flex-1 space-y-3 overflow-y-auto no-scrollbar pb-24">
+      <div ref={scrollRef} onScroll={onScroll} className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto no-scrollbar pb-24">
         {!group && <div className="flex justify-center py-10"><span className="h-5 w-5 rounded-full border-2 border-ink/20 border-t-ink/60 [animation:spin_0.8s_linear_infinite]" /></div>}
         {group && messages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-10">
@@ -543,6 +567,7 @@ export function GroupChatView({
                   readByOthers={(m.readBy ?? []).filter((id) => id !== meId).length}
                   onHold={() => setActionTarget(m)}
                   onOpenImage={setViewerImage}
+                  onMediaLoad={pinToBottom}
                   onOpenProfile={onOpenProfile}
                   onOpenRecipe={onOpenRecipe}
                 />
@@ -779,6 +804,7 @@ function MessageRow({
   readByOthers,
   onHold,
   onOpenImage,
+  onMediaLoad,
   onOpenProfile,
   onOpenRecipe,
 }: {
@@ -790,6 +816,7 @@ function MessageRow({
   readByOthers: number
   onHold: () => void
   onOpenImage: (image: string) => void
+  onMediaLoad: () => void
   onOpenProfile: (user: SocialUser) => void
   onOpenRecipe: (recipe: Recipe) => void
 }) {
@@ -884,6 +911,7 @@ function MessageRow({
             src={message.image}
             alt=""
             draggable={false}
+            onLoad={onMediaLoad}
             onClick={() => {
               if (Date.now() < suppressClickUntil.current) return
               onOpenImage(message.image)
@@ -903,7 +931,7 @@ function MessageRow({
             }}
             className="pressable max-w-[260px] overflow-hidden rounded-2xl bg-ink text-left text-white"
           >
-            {message.recipe.image && <img src={message.recipe.image} alt="" draggable={false} className="h-28 w-full object-cover" />}
+            {message.recipe.image && <img src={message.recipe.image} alt="" draggable={false} onLoad={onMediaLoad} className="h-28 w-full object-cover" />}
             <span className="flex items-center gap-2 px-3 py-2.5">
               <Bookmark className="h-4 w-4 shrink-0" />
               <span className="truncate text-[13px] font-semibold">{message.recipe.title}</span>
