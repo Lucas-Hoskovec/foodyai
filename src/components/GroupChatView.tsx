@@ -3,7 +3,7 @@ import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import {
-  ArrowLeft, Bookmark, Check, CheckCheck, Copy, Image as ImageIcon, Pencil, Repeat, Reply, Send, Settings2,
+  ArrowLeft, Bookmark, Check, CheckCheck, Copy, Image as ImageIcon, Maximize2, Pencil, Repeat, Reply, Send, Settings2,
   Smile, Trash2, Users, X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -71,6 +71,7 @@ export function GroupChatView({
   const [actionTarget, setActionTarget] = useState<GroupMessage | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<GroupMessage | null>(null)
   const [editingRecipeFor, setEditingRecipeFor] = useState<GroupMessage | null>(null)
+  const [viewerImage, setViewerImage] = useState<string | null>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
@@ -129,6 +130,15 @@ export function GroupChatView({
       }
     }
   }, [groupId, loadGroup, loadMessages, loadTyping])
+
+  useEffect(() => {
+    if (!viewerImage) return
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setViewerImage(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewerImage])
 
   // Typing heartbeat while composing (throttled), cleared when the draft empties.
   useEffect(() => {
@@ -336,6 +346,7 @@ export function GroupChatView({
                   others={othersTotal}
                   readByOthers={(m.readBy ?? []).filter((id) => id !== meId).length}
                   onHold={() => setActionTarget(m)}
+                  onOpenImage={setViewerImage}
                   onOpenProfile={onOpenProfile}
                   onOpenRecipe={onOpenRecipe}
                 />
@@ -438,6 +449,9 @@ export function GroupChatView({
               <span className="text-[11px] text-ink-faint">{timeLabel(sheet.createdAt)}</span>
             </div>
             <div className="flex flex-col gap-1">
+              {sheet.type === 'image' && sheet.image && (
+                <SheetButton icon={<Maximize2 className="h-4 w-4" />} label="Open photo" onClick={() => { setViewerImage(sheet.image); setActionTarget(null) }} />
+              )}
               {!sheet.deletedAt && (
                 <SheetButton icon={<Reply className="h-4 w-4" />} label="Reply" onClick={() => { setReplyTo(sheet); setActionTarget(null); setEmojiOpen(false) }} />
               )}
@@ -499,6 +513,32 @@ export function GroupChatView({
           </div>
         </div>
       )}
+
+      {viewerImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo"
+          onClick={() => setViewerImage(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4"
+        >
+          <img
+            src={viewerImage}
+            alt=""
+            draggable={false}
+            onClick={(ev) => ev.stopPropagation()}
+            className="max-h-full max-w-full rounded-lg object-contain"
+          />
+          <button
+            type="button"
+            aria-label="Close photo"
+            onClick={(ev) => { ev.stopPropagation(); setViewerImage(null) }}
+            className="pressable absolute right-4 top-[calc(env(safe-area-inset-top)+12px)] flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -520,6 +560,7 @@ function MessageRow({
   others,
   readByOthers,
   onHold,
+  onOpenImage,
   onOpenProfile,
   onOpenRecipe,
 }: {
@@ -530,6 +571,7 @@ function MessageRow({
   others: number
   readByOthers: number
   onHold: () => void
+  onOpenImage: (image: string) => void
   onOpenProfile: (user: SocialUser) => void
   onOpenRecipe: (recipe: Recipe) => void
 }) {
@@ -620,7 +662,16 @@ function MessageRow({
           </div>
         )}
         {message.type === 'image' ? (
-          <img src={message.image} alt="" draggable={false} className="pressable max-h-64 w-52 rounded-2xl object-cover" />
+          <img
+            src={message.image}
+            alt=""
+            draggable={false}
+            onClick={() => {
+              if (Date.now() < suppressClickUntil.current) return
+              onOpenImage(message.image)
+            }}
+            className="pressable max-h-64 w-52 cursor-pointer rounded-2xl object-cover"
+          />
         ) : message.type === 'recipe' && message.recipe ? (
           <button
             type="button"
