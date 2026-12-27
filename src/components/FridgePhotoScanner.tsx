@@ -47,6 +47,7 @@ export function FridgePhotoScanner({ file, onClose, onSave }: FridgePhotoScanner
   const [stage, setStage] = useState<'scan' | 'review'>('scan')
   const [preview, setPreview] = useState<string>('')
   const [rows, setRows] = useState<Row[]>([])
+  const [ignored, setIgnored] = useState<string[]>([])
   const [scanError, setScanError] = useState<ScanError | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const scanningRef = useRef(false)
@@ -55,14 +56,16 @@ export function FridgePhotoScanner({ file, onClose, onSave }: FridgePhotoScanner
     if (scanningRef.current) return
     scanningRef.current = true
     setScanError(null)
+    setIgnored([])
     setStage('scan')
     setElapsed(0)
     const ticker = window.setInterval(() => setElapsed((s) => s + 1), 1000)
     try {
       const dataUrl = await downscaleImageFile(chosen)
       setPreview(dataUrl)
-      const items = await analyzeFridgePhoto(dataUrl, lang)
-      setRows(items.map(scanItemToRow))
+      const result = await analyzeFridgePhoto(dataUrl, lang)
+      setRows(result.items.map(scanItemToRow))
+      setIgnored(result.ignored)
       setStage('review')
     } catch (err) {
       setScanError(err instanceof ScanError ? err : new ScanError('other', errorMessage(err)))
@@ -123,6 +126,7 @@ export function FridgePhotoScanner({ file, onClose, onSave }: FridgePhotoScanner
         {stage === 'review' && (
           <ReviewStage
             rows={rows}
+            ignored={ignored}
             onUpdate={updateRow}
             onRemove={removeRow}
             onAdd={addRow}
@@ -183,6 +187,12 @@ function ScanStage({ preview, error, elapsed }: { preview: string; error: ScanEr
               Make sure the whole receipt is in frame and well-lit.
             </p>
           )}
+          {error.ignored && error.ignored.length > 0 && (
+            <p className="mt-1 text-[12px] leading-snug text-red-500">
+              Ignored non-food: {error.ignored.slice(0, 6).join(', ')}
+              {error.ignored.length > 6 ? '…' : ''}
+            </p>
+          )}
           {error.kind === 'parse' && error.rawReply && <RawReplyBox reply={error.rawReply} />}
           {error.kind === 'http' && error.body && <RawReplyBox reply={error.body} />}
         </div>
@@ -200,6 +210,7 @@ function ScanStage({ preview, error, elapsed }: { preview: string; error: ScanEr
 
 function ReviewStage({
   rows,
+  ignored,
   onUpdate,
   onRemove,
   onAdd,
@@ -207,6 +218,7 @@ function ReviewStage({
   onClose,
 }: {
   rows: Row[]
+  ignored: string[]
   onUpdate: (key: number, patch: Partial<Row>) => void
   onRemove: (key: number) => void
   onAdd: () => void
@@ -219,6 +231,12 @@ function ReviewStage({
       <p className="mt-1 text-[13px] leading-snug text-ink-soft">
         Edit the list before adding to your fridge — {rows.length} item{rows.length === 1 ? '' : 's'} detected.
       </p>
+      {ignored.length > 0 && (
+        <p className="mt-1 text-[12px] leading-snug text-ink-soft">
+          {ignored.length} non-food item{ignored.length === 1 ? '' : 's'} ignored: {ignored.slice(0, 5).join(', ')}
+          {ignored.length > 5 ? '…' : ''}
+        </p>
+      )}
 
       <div className="mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
         {rows.map((row) => (

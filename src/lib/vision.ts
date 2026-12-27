@@ -15,12 +15,20 @@
 import { createWorker } from 'tesseract.js'
 import { FRIDGE_CATEGORIES, limiter, NIM_MODEL } from './nim'
 import { languageName, type AppLang } from './i18n/languages'
+import { filterFoodItems, isFoodItem, type FoodCandidate } from './foodFilter'
 
 export interface ScanItem {
   name: string
   quantity: number
   size: string | null
   category: string
+}
+
+export interface ScanResult {
+  /** Only the edible items from the receipt. */
+  items: ScanItem[]
+  /** Names of receipt lines that were recognised as non-food and dropped. */
+  ignored: string[]
 }
 
 export type ScanErrorKind = 'timeout' | 'network' | 'http' | 'parse' | 'empty' | 'decode' | 'other'
@@ -33,14 +41,21 @@ export class ScanError extends Error {
   status?: number
   /** Response body snippet when kind === 'http'. */
   body?: string
+  /** Non-food lines that were dropped, when that left the list empty. */
+  ignored?: string[]
 
-  constructor(kind: ScanErrorKind, message: string, extra?: { rawReply?: string; status?: number; body?: string }) {
+  constructor(
+    kind: ScanErrorKind,
+    message: string,
+    extra?: { rawReply?: string; status?: number; body?: string; ignored?: string[] },
+  ) {
     super(message)
     this.name = 'ScanError'
     this.kind = kind
     this.rawReply = extra?.rawReply
     this.status = extra?.status
     this.body = extra?.body
+    this.ignored = extra?.ignored
   }
 }
 
@@ -52,27 +67,73 @@ function toKnownCategory(value: unknown): string {
   return exact ?? 'Other'
 }
 
-function normalizeItems(parsed: unknown): ScanItem[] | null {
+function toFoodFlag(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase()
+    if (['true', 'yes', '1', 'food', 'edible'].includes(v)) return true
+    if (['false', 'no', '0', 'non-food', 'nonfood', 'not food', 'inedible'].includes(v)) return false
+  }
+  return undefined
+}
+
+/**
+ * Turn the model's JSON into a ScanResult, running every parsed line through
+ * the food filter so non-food products (cleaning supplies, toiletries,
+ * medicine, pet food, etc.) are dropped even if the model forgot to flag them.
+ */
+function normalizeItems(parsed: unknown): ScanResult | null {
   if (!parsed || typeof parsed !== 'object') return null
   const container = parsed as { items?: unknown }
   if (!Array.isArray(container.items)) return null
-  const items: ScanItem[] = []
+  const candidates: Array<ScanItem & FoodCandidate> = []
   for (const entry of container.items) {
     if (!entry || typeof entry !== 'object') continue
-    const row = entry as { name?: unknown; quantity?: unknown; size?: unknown; category?: unknown }
+    const row = entry as {
+      name?: unknown
+      quantity?: unknown
+      size?: unknown
+      category?: unknown
+      isFood?: unknown
+      is_food?: unknown
+    }
     const name = typeof row.name === 'string' ? row.name.trim().slice(0, 60) : ''
     const qtyNum = typeof row.quantity === 'string' ? Number(row.quantity) : (row.quantity as number)
     const quantity = Number.isFinite(qtyNum) && qtyNum > 0 ? Math.floor(qtyNum) : 1
     const size =
       typeof row.size === 'string' && row.size.trim() ? row.size.trim().slice(0, 40) : null
-    items.push({
+    candidates.push({
       name: name || 'Unknown item',
       quantity,
       size,
       category: toKnownCategory(row.category),
+      isFood: toFoodFlag(row.isFood ?? row.is_food),
     })
   }
-  return items.length ? items : null
+
+  const kept = filterFoodItems(candidates)
+  const ignored = candidates.filter((item) => !isFoodItem(item)).map((item) => item.name)
+  return {
+    items: kept.map(({ name, quantity, size, category }) => ({ name, quantity, size, category })),
+    ignored,
+  }
+}
+
+function finalizeScanResult(result: ScanResult, reply: string): ScanResult {
+  if (result.items.length) return result
+  if (result.ignored.length) {
+    throw new ScanError(
+      'empty',
+      'No food items were found on this receipt — non-food products were ignored.',
+      { rawReply: reply, ignored: result.ignored },
+    )
+  }
+  throw new ScanError(
+    'empty',
+    'Foody AI came back with an empty list. Make sure the whole receipt is in the photo, well-lit, and retry.',
+    { rawReply: reply },
+  )
 }
 
 /**
@@ -82,7 +143,7 @@ function normalizeItems(parsed: unknown): ScanItem[] | null {
  * `reasoning_content` field before `content`. We slice the first {..} block
  * (or [..] wrapped in { items: [...] }) to be robust.
  */
-export function extractScanJson(reply: string): ScanItem[] {
+export function extractScanJson(reply: string): ScanResult {
   const cleaned = reply
     .replace(/```json/gi, '')
     .replace(/```/g, '')
@@ -92,8 +153,8 @@ export function extractScanJson(reply: string): ScanItem[] {
   if (objectBlock) {
     const parsed = tryParse(objectBlock)
     if (parsed !== null) {
-      const items = normalizeItems(parsed)
-      if (items) return items
+      const result = normalizeItems(parsed)
+      if (result) return finalizeScanResult(result, reply)
       throw new ScanError(
         'empty',
         'Foody AI came back with an empty list. Make sure the whole receipt is in the photo, well-lit, and retry.',
@@ -105,9 +166,10 @@ export function extractScanJson(reply: string): ScanItem[] {
   const arrayBlock = sliceBlock(cleaned, '[', ']')
   if (arrayBlock) {
     try {
-      const items = normalizeItems({ items: JSON.parse(arrayBlock) })
-      if (items) return items
-    } catch {
+      const result = normalizeItems({ items: JSON.parse(arrayBlock) })
+      if (result) return finalizeScanResult(result, reply)
+    } catch (err) {
+      if (err instanceof ScanError) throw err
       // fall through to parse error
     }
   }
@@ -185,10 +247,11 @@ async function readReceiptText(image: string, lang: AppLang): Promise<string> {
 }
 
 /**
- * Scan a (downscaled) photo of a receipt and return the recognised groceries.
+ * Scan a (downscaled) photo of a receipt and return the recognised groceries
+ * plus the names of non-food lines that were ignored.
  * Throws typed `ScanError`s.
  */
-export async function analyzeFridgePhoto(dataUrl: string, lang?: AppLang): Promise<ScanItem[]> {
+export async function analyzeFridgePhoto(dataUrl: string, lang?: AppLang): Promise<ScanResult> {
   const appLang = lang ?? 'en'
   const receiptText = (await readReceiptText(dataUrl, appLang)).trim()
   if (receiptText.replace(/\s+/g, '').length < 8) {
@@ -201,7 +264,7 @@ export async function analyzeFridgePhoto(dataUrl: string, lang?: AppLang): Promi
   return limiter.schedule(() => requestReceiptItems(receiptText, appLang))
 }
 
-function requestReceiptItems(receiptText: string, lang: AppLang): Promise<ScanItem[]> {
+function requestReceiptItems(receiptText: string, lang: AppLang): Promise<ScanResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   return (async () => {
@@ -269,15 +332,22 @@ function buildScanPrompt(lang: AppLang, receiptText: string): string {
     lang !== 'en'
       ? `\n\nIMPORTANT LANGUAGE: Write the product names and sizes in ${languageName(lang)}. Never translate the category — it is an internal key.`
       : ''
-  return `You are a grocery-list parser. The text below was OCR'd from a shopping receipt. List EVERY food or grocery item printed on it. For each item:
+  return `You are a grocery-receipt parser AND a strict food classifier. The text below was OCR'd from a shopping receipt. Go through every purchased product line and decide whether it is food for people.
+
+For each product line return:
 - "name": a short lowercase product name, e.g. "milk", "apples", "whole wheat bread".
 - "quantity": the number of units you can infer (e.g. "x2" or "2x" means 2). If it is unclear, use 1.
 - "size": the weight, volume or count printed next to the item (e.g. "500 g", "1 kg", "250 ml", "1 L", "12 pieces"), otherwise null.
 - "category": pick exactly one value from this list: ${FRIDGE_CATEGORIES.join(', ')}. For meat & fish items, assume they are refrigerated unless clearly a pantry product. If unsure, use "Other".
-Ignore store names, headers, totals, prices, discounts, payment lines and anything that is not a grocery product.${langLine}
+- "isFood": true if it is an edible food or drink for people (including fresh and frozen food, pantry staples, spices, sauces, snacks, candy, chewing gum, bottled water, coffee, tea, alcohol and dietary supplements sold as food). false if it is NOT food: household or cleaning products, paper goods, toiletries, cosmetics, medicine, vitamins sold as medicine, tobacco, pet food, batteries, clothing, plants or flowers, tools, etc.
+
+Rules:
+- Return a line for every product, including non-food ones. For non-food lines set "isFood": false (use "Other" as category).
+- Be strict: do not mark non-food as food, and do not drop real foods.
+- Ignore store names, headers, totals, prices, discounts, payment lines and thank-you messages.${langLine}
 
 Respond with ONLY a single JSON object in this exact shape — no markdown fences, no extra text before or after:
-{ "items": [ { "name": "...", "quantity": 1, "size": null, "category": "..." } ] }
+{ "items": [ { "name": "...", "quantity": 1, "size": null, "category": "...", "isFood": true } ] }
 
 RECEIPT TEXT:
 """
