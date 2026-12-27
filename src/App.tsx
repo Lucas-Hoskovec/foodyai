@@ -319,7 +319,7 @@ function AppShell({ auth }: { auth: Auth }) {
           }}
         />
       ) : (
-        <main className={cn('relative z-10 mx-auto flex h-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),22px)]', chatOpen ? 'pb-[max(env(safe-area-inset-bottom),14px)]' : 'pb-32')}>
+        <main className={cn('relative z-10 mx-auto flex h-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),22px)]', chatOpen ? 'pb-[max(env(safe-area-inset-bottom),14px)]' : 'pb-0')}>
           {tab !== 'social' && (
             <header className="flex items-center justify-between">
               <span className="text-lg font-bold tracking-tight">{t('common.appName')}</span>
@@ -336,7 +336,7 @@ function AppShell({ auth }: { auth: Auth }) {
             </header>
           )}
 
-          <div className={cn('flex-1 overflow-y-auto no-scrollbar', tab === 'social' ? 'mt-2' : 'mt-6')}>
+          <div className={cn('flex-1 overflow-y-auto no-scrollbar', tab === 'social' ? 'mt-2' : 'mt-6', !chatOpen && 'pb-32')}>
             {tab === 'home' && (
               <>
                 {!user && <GuestBanner onSignIn={() => setAuthOpen(true)} />}
