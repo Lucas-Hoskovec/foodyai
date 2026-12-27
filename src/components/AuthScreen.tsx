@@ -475,12 +475,14 @@ function AnswerStep({
   onSubmit: (answer: string) => void
   onBack: () => void
 }) {
-  const { t } = useI18n()
+  const { t, securityQuestions } = useI18n()
+  const questionIndex = SECURITY_QUESTIONS.indexOf(question)
+  const displayQuestion = questionIndex >= 0 ? securityQuestions[questionIndex] : question
   const [answer, setAnswer] = useState('')
   return (
     <>
       <Field label={t('auth.securityQuestion')}>
-        <input type="text" value={question} readOnly className="input text-ink-soft" />
+        <input type="text" value={displayQuestion} readOnly className="input text-ink-soft" />
       </Field>
       <Field label={t('auth.yourAnswer')}>
         <input

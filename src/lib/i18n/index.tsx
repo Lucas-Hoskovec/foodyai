@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { type AppLang, LANGUAGES, speechLocale } from './languages'
 import { flattenDict, type FlatDict, type PluralDict } from './types'
 import en, { examples as enExamples } from './dictionaries/en'
@@ -82,6 +82,10 @@ function detectLang(): AppLang {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<AppLang>(() => detectLang())
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   const setLang = useCallback((next: AppLang) => {
     setLangState(next)

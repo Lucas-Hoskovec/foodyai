@@ -110,7 +110,7 @@ const dict: DictEntry = {
     ingredients: 'Ingredience',
     steps: 'Postup',
     tips: 'Tipy od profíků',
-    servings: { one: '{count} porce', other: '{count} porcí' },
+    servings: { one: '{count} porce', few: '{count} porce', other: '{count} porcí' },
     save: 'Uložit recept',
     remove: 'Odebrat z uložených',
     photoAlt: 'fotka receptu',
@@ -230,6 +230,8 @@ const dict: DictEntry = {
     createError: 'Skupinu se nepodařilo vytvořit',
     creating: 'Vytváření…',
     createCount: 'Vytvořit ({count})',
+    today: 'Dnes',
+    yesterday: 'Včera',
   },
 
   post: {
@@ -261,7 +263,7 @@ const dict: DictEntry = {
   search: {
     findTitle: 'Najít lidi',
     placeholder: 'Hledat uživatele podle jména…',
-    requestsCount: 'Žádosti o přátelství ({n})',
+    requestsCount: 'Žádosti o přátelství ({count})',
     noMatch: 'Žádný uživatel neodpovídá „{query}“.',
     hint: 'Hledejte podle uživatelského jména a najděte si přátele.',
     failed: 'Vyhledávání selhalo',

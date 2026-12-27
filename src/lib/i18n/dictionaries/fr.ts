@@ -226,6 +226,8 @@ const dict: DictEntry = {
     createError: 'Impossible de créer le groupe',
     creating: 'Création…',
     createCount: 'Créer ({count})',
+    today: 'Aujourd’hui',
+    yesterday: 'Hier',
   },
 
   post: {
@@ -257,7 +259,7 @@ const dict: DictEntry = {
   search: {
     findTitle: 'Trouver des personnes',
     placeholder: 'Rechercher des utilisateurs par nom…',
-    requestsCount: 'Demandes d’amis ({n})',
+    requestsCount: 'Demandes d’amis ({count})',
     noMatch: 'Aucun utilisateur ne correspond à « {query} ».',
     hint: 'Recherchez par nom d’utilisateur pour trouver et ajouter des amis.',
     failed: 'Échec de la recherche',

@@ -7,6 +7,7 @@ import {
   Smile, Trash2, Users, X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import type { Group, GroupMessage, GroupMessageReply, Recipe, SocialUser } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Avatar } from './Avatar'
@@ -51,17 +52,17 @@ type ViewerGesture =
 
 /** Right-click (desktop) or long-press (touch) a message to open its actions. */
 
-function dayLabel(dayTs: number) {
+function dayLabel(dayTs: number, locale: string, today: string, yesterday: string) {
   const now = new Date()
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const diff = Math.round((startOfToday - dayTs) / 86400000)
-  if (diff <= 0) return 'Today'
-  if (diff === 1) return 'Yesterday'
-  return new Date(dayTs).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
+  if (diff <= 0) return today
+  if (diff === 1) return yesterday
+  return new Date(dayTs).toLocaleDateString(locale, { weekday: 'long', month: 'short', day: 'numeric' })
 }
 
-function timeLabel(ts: number) {
-  return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+function timeLabel(ts: number, locale: string) {
+  return new Date(ts).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
 }
 
 function replyPreview(reply: GroupMessageReply) {
@@ -81,6 +82,7 @@ export function GroupChatView({
   onOpenRecipe,
   onOpenProfile,
 }: GroupChatViewProps) {
+  const { t, locale } = useI18n()
   const [group, setGroup] = useState<Group | null>(null)
   const [messages, setMessages] = useState<GroupMessage[]>([])
   const [draft, setDraft] = useState('')
@@ -553,7 +555,9 @@ export function GroupChatView({
             <Fragment key={`${run.day}-${run.messages[0].id}`}>
               {showSep && (
                 <div className="flex justify-center py-1">
-                  <span className="rounded-full bg-ink/[0.06] px-3 py-1 text-[11px] font-semibold text-ink-soft">{dayLabel(run.day)}</span>
+                  <span className="rounded-full bg-ink/[0.06] px-3 py-1 text-[11px] font-semibold text-ink-soft">
+                    {dayLabel(run.day, locale, t('groups.today'), t('groups.yesterday'))}
+                  </span>
                 </div>
               )}
               {run.messages.map((m, j) => (
@@ -667,7 +671,7 @@ export function GroupChatView({
           <div className="glass-strong relative z-10 w-full max-w-sm rounded-t-3xl p-3 pb-[max(18px,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between px-2 pb-1">
               <span className="truncate text-[13px] font-semibold">{sheet.sender.username}</span>
-              <span className="text-[11px] text-ink-faint">{timeLabel(sheet.createdAt)}</span>
+              <span className="text-[11px] text-ink-faint">{timeLabel(sheet.createdAt, locale)}</span>
             </div>
             <div className="flex flex-col gap-1">
               {sheet.type === 'image' && sheet.image && (
@@ -820,6 +824,7 @@ function MessageRow({
   onOpenProfile: (user: SocialUser) => void
   onOpenRecipe: (recipe: Recipe) => void
 }) {
+  const { locale } = useI18n()
   const longPressTimer = useRef<number | null>(null)
   const pressStart = useRef<{ x: number; y: number } | null>(null)
   const suppressClickUntil = useRef(0)
@@ -945,7 +950,7 @@ function MessageRow({
       </div>
       {last && (
         <div className={cn('mt-0.5 flex items-center gap-1 px-1 text-[10px] text-ink-faint', self && 'flex-row-reverse')}>
-          <span>{timeLabel(message.createdAt)}</span>
+          <span>{timeLabel(message.createdAt, locale)}</span>
           {message.editedAt && <span>· edited</span>}
           {self && (
             <>

@@ -117,7 +117,7 @@ export function SearchUsersModal({
           {requests.length > 0 && (
             <section className="mb-4">
               <h3 className="px-2 pb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">
-                {t('search.requestsCount', { n: requests.length })}
+                {t('search.requestsCount', { count: requests.length })}
               </h3>
               <div className="flex flex-col gap-2">
                 {requests.map((r) => (

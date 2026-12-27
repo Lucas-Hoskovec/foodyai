@@ -2,6 +2,7 @@ import { Check, ChevronDown, Copy, Minus, Plus, Trash2, X } from 'lucide-react'
 import { analyzeFridgePhoto, ScanError, type ScanItem } from '@/lib/vision'
 import { downscaleImageFile } from '@/lib/image'
 import { FRIDGE_CATEGORIES } from '@/lib/nim'
+import { useI18n } from '@/lib/i18n'
 import type { FridgeItem } from '@/lib/types'
 import { useEffect, useRef, useState } from 'react'
 
@@ -42,6 +43,7 @@ function errorMessage(err: unknown): string {
 }
 
 export function FridgePhotoScanner({ file, onClose, onSave }: FridgePhotoScannerProps) {
+  const { lang } = useI18n()
   const [stage, setStage] = useState<'scan' | 'review'>('scan')
   const [preview, setPreview] = useState<string>('')
   const [rows, setRows] = useState<Row[]>([])
@@ -59,7 +61,7 @@ export function FridgePhotoScanner({ file, onClose, onSave }: FridgePhotoScanner
     try {
       const dataUrl = await downscaleImageFile(chosen)
       setPreview(dataUrl)
-      const items = await analyzeFridgePhoto(dataUrl)
+      const items = await analyzeFridgePhoto(dataUrl, lang)
       setRows(items.map(scanItemToRow))
       setStage('review')
     } catch (err) {
@@ -254,6 +256,7 @@ function ReviewStage({
 }
 
 function RowEditor({ row, onUpdate, onRemove }: { row: Row; onUpdate: (key: number, patch: Partial<Row>) => void; onRemove: (key: number) => void }) {
+  const { fridgeCategory } = useI18n()
   return (
     <div className="rounded-2xl border border-black/5 bg-black/[0.03] p-3">
       <div className="flex items-center gap-2">
@@ -313,7 +316,7 @@ function RowEditor({ row, onUpdate, onRemove }: { row: Row; onUpdate: (key: numb
         >
           {FRIDGE_CATEGORIES.map((category) => (
             <option key={category} value={category}>
-              {category}
+              {fridgeCategory(category)}
             </option>
           ))}
         </select>
