@@ -2,7 +2,7 @@
  * Browser image helpers for the photo scanner and uploads.
  *
  * Every image is re-encoded before it's sent or stored:
- * - scans   -> ≤720px JPEG data URL (small, cheap for the vision model)
+ * - scans   -> ≤1800px JPEG data URL (sharp enough for on-device receipt OCR)
  * - uploads -> ≤maxEdge WebP (the most byte-efficient format browsers can
  *   produce); the original file is kept when the canvas can't decode it (e.g.
  *   HEIC) so uploads never start failing on a once-valid format.
@@ -12,8 +12,8 @@
  */
 import { ScanError } from './vision'
 
-const SCAN_MAX_EDGE = 720
-const JPEG_QUALITY = 0.8
+const SCAN_MAX_EDGE = 1800
+const JPEG_QUALITY = 0.9
 const WEBP_QUALITY = 0.85
 
 export interface ImageEncodeOptions {
@@ -22,7 +22,7 @@ export interface ImageEncodeOptions {
   quality?: number
 }
 
-/** Read a File, decode it, and return a ≤720px JPEG data URL for scanning. */
+/** Read a File, decode it, and return a ≤1800px JPEG data URL for receipt scanning. */
 export function downscaleImageFile(file: File): Promise<string> {
   return decodeImage(file).then((img) => {
     const canvas = scaleToCanvas(img, SCAN_MAX_EDGE)

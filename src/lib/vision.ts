@@ -1,12 +1,19 @@
 /**
- * Grocery photo scanning via the NVIDIA vision model.
+ * Grocery photo scanning.
  *
- * The call goes to the same-origin `/api/nim/chat/completions` proxy (the key
- * stays server-side). Errors are typed with a `kind` so the UI can show exact,
- * actionable messages — and so a plain JavaScript crash is never shown as an
- * "AI service" error.
+ * NVIDIA's hosted vision endpoints are currently rejecting image inputs
+ * (HTTP 503 "content safety screening is temporarily unavailable", or hanging
+ * for minutes on the Omni model), so the scan runs in two resilient steps:
+ *
+ * 1. OCR the receipt photo in the browser (tesseract.js, keeps the image local).
+ * 2. Send the extracted receipt text to the text model to structure the items
+ *    as JSON (through the same-origin `/api/nim/chat/completions` proxy, key
+ *    stays server-side).
+ *
+ * Errors are typed with a `kind` so the UI can show exact, actionable messages.
  */
-import { FRIDGE_CATEGORIES, limiter } from './nim'
+import { createWorker } from 'tesseract.js'
+import { FRIDGE_CATEGORIES, limiter, NIM_MODEL } from './nim'
 import { languageName, type AppLang } from './i18n/languages'
 
 export interface ScanItem {
@@ -36,9 +43,6 @@ export class ScanError extends Error {
     this.body = extra?.body
   }
 }
-
-const MODEL =
-  import.meta.env.VITE_NIM_MODEL ?? 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
 
 const TIMEOUT_MS = 180_000
 
@@ -130,97 +134,153 @@ function tryParse(text: string): unknown {
   }
 }
 
+/** tesseract.js language codes matching the interface language. */
+const TESSERACT_LANG: Record<AppLang, string> = {
+  en: 'eng',
+  fr: 'fra',
+  de: 'deu',
+  es: 'spa',
+  it: 'ita',
+  cs: 'ces',
+}
+
+type OcrWorker = Awaited<ReturnType<typeof createWorker>>
+
+let ocrWorker: { code: string; promise: Promise<OcrWorker> } | null = null
+
+/** Reuse one OCR worker per language so repeat scans skip the download/startup. */
+async function getOcrWorker(lang: AppLang): Promise<OcrWorker> {
+  const code = TESSERACT_LANG[lang] ?? 'eng'
+  if (ocrWorker && ocrWorker.code !== code) {
+    const previous = ocrWorker.promise
+    ocrWorker = null
+    void previous.then((worker) => worker.terminate()).catch(() => undefined)
+  }
+  if (!ocrWorker) {
+    const entry = { code, promise: createWorker(code, 1) }
+    ocrWorker = entry
+    // If startup fails (offline/CDN blocked), let the next scan retry.
+    void entry.promise.catch(() => {
+      if (ocrWorker === entry) ocrWorker = null
+    })
+  }
+  return ocrWorker.promise
+}
+
+async function readReceiptText(image: string, lang: AppLang): Promise<string> {
+  let worker: OcrWorker
+  try {
+    worker = await getOcrWorker(lang)
+  } catch (err) {
+    console.error(err)
+    throw new ScanError('other', 'The receipt reader could not start. Check your connection and try again.')
+  }
+  try {
+    const { data } = await worker.recognize(image)
+    return data.text ?? ''
+  } catch (err) {
+    console.error(err)
+    throw new ScanError('other', 'The receipt photo could not be read. Pick a clear JPG or PNG and try again.')
+  }
+}
+
 /**
  * Scan a (downscaled) photo of a receipt and return the recognised groceries.
  * Throws typed `ScanError`s.
  */
 export async function analyzeFridgePhoto(dataUrl: string, lang?: AppLang): Promise<ScanItem[]> {
-  return limiter.schedule(() => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
-    return (async () => {
-      let res: Response
-      try {
-        res = await fetch('/api/nim/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model: MODEL,
-            temperature: 0.2,
-            top_k: 1,
-            max_tokens: 4096,
-            chat_template_kwargs: { enable_thinking: false },
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: buildScanPrompt(lang) },
-                  { type: 'image_url', image_url: { url: dataUrl } },
-                ],
-              },
-            ],
-          }),
-        })
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') {
-          throw new ScanError(
-            'timeout',
-            'The scan took longer than 3 minutes and was cancelled. The model usually answers within a couple of minutes — please try again.',
-          )
-        }
-        console.error(err)
-        throw new ScanError(
-          'network',
-          'Could not reach the Foody AI service. This usually means the dev server or overlay connection is down — check it and retry.',
-        )
-      } finally {
-        clearTimeout(timer)
-      }
-
-      if (!res.ok) {
-        let body = ''
-        try {
-          body = await res.text()
-        } catch {
-          // best-effort
-        }
-        throw new ScanError(
-          'http',
-          `The AI service returned an error (HTTP ${res.status}). It might be rate-limited or overloaded right now — wait a moment and try again.`,
-          { status: res.status, body: body.slice(0, 500) },
-        )
-      }
-
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>
-      }
-      const message = data.choices?.[0]?.message
-      const content = message?.content?.trim() || message?.reasoning_content?.trim() || ''
-      if (!content) {
-        throw new ScanError('empty', 'Foody AI came back with an empty response. Try a clearer photo.')
-      }
-
-      const items = extractScanJson(content)
-      return items
-    })().finally(() => clearTimeout(timer))
-  })
+  const appLang = lang ?? 'en'
+  const receiptText = (await readReceiptText(dataUrl, appLang)).trim()
+  if (receiptText.replace(/\s+/g, '').length < 8) {
+    throw new ScanError(
+      'empty',
+      'No receipt text could be read. Make sure the whole receipt is in frame, flat and well-lit, then try again.',
+      { rawReply: receiptText },
+    )
+  }
+  return limiter.schedule(() => requestReceiptItems(receiptText, appLang))
 }
 
-/** The tuned grocery-scanning prompt. Keep in sync with the reference app. */
-function buildScanPrompt(lang?: AppLang): string {
+function requestReceiptItems(receiptText: string, lang: AppLang): Promise<ScanItem[]> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  return (async () => {
+    let res: Response
+    try {
+      res = await fetch('/api/nim/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: NIM_MODEL,
+          temperature: 0.2,
+          top_k: 1,
+          max_tokens: 2048,
+          chat_template_kwargs: { enable_thinking: false },
+          messages: [{ role: 'user', content: buildScanPrompt(lang, receiptText) }],
+        }),
+      })
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') {
+        throw new ScanError(
+          'timeout',
+          'The scan took longer than 3 minutes and was cancelled. The model usually answers within a couple of minutes — please try again.',
+        )
+      }
+      console.error(err)
+      throw new ScanError(
+        'network',
+        'Could not reach the Foody AI service. This usually means the dev server or overlay connection is down — check it and retry.',
+      )
+    } finally {
+      clearTimeout(timer)
+    }
+
+    if (!res.ok) {
+      let body = ''
+      try {
+        body = await res.text()
+      } catch {
+        // best-effort
+      }
+      throw new ScanError(
+        'http',
+        `The AI service returned an error (HTTP ${res.status}). It might be rate-limited or overloaded right now — wait a moment and try again.`,
+        { status: res.status, body: body.slice(0, 500) },
+      )
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>
+    }
+    const message = data.choices?.[0]?.message
+    const content = message?.content?.trim() || message?.reasoning_content?.trim() || ''
+    if (!content) {
+      throw new ScanError('empty', 'Foody AI came back with an empty response. Try a clearer photo.')
+    }
+
+    return extractScanJson(content)
+  })().finally(() => clearTimeout(timer))
+}
+
+/** The tuned grocery-list prompt for receipt text. */
+function buildScanPrompt(lang: AppLang, receiptText: string): string {
   const langLine =
-    lang && lang !== 'en'
+    lang !== 'en'
       ? `\n\nIMPORTANT LANGUAGE: Write the product names and sizes in ${languageName(lang)}. Never translate the category — it is an internal key.`
       : ''
-  return `You are a grocery-scanning assistant. A photo of a shopping receipt is attached.
-
-Carefully list EVERY food item printed on the receipt. For each item:
+  return `You are a grocery-list parser. The text below was OCR'd from a shopping receipt. List EVERY food or grocery item printed on it. For each item:
 - "name": a short lowercase product name, e.g. "milk", "apples", "whole wheat bread".
-- "quantity": the number of units you can count or infer. Count loose items such as apples or eggs individually; for boxes/cartons/bottles count the containers (e.g. 2 cartons of milk, 1 bottle of ketchup). If it is unclear, use 1.
-- "size": the weight or volume printed on the label or receipt, written exactly like "500 g", "1 kg", "250 ml", "1 L", "12 pieces". If no weight/volume is visible or it does not apply (e.g. loose produce), use null.
+- "quantity": the number of units you can infer (e.g. "x2" or "2x" means 2). If it is unclear, use 1.
+- "size": the weight, volume or count printed next to the item (e.g. "500 g", "1 kg", "250 ml", "1 L", "12 pieces"), otherwise null.
 - "category": pick exactly one value from this list: ${FRIDGE_CATEGORIES.join(', ')}. For meat & fish items, assume they are refrigerated unless clearly a pantry product. If unsure, use "Other".
-${langLine}
-Respond with ONLY a single JSON object in this exact shape - no markdown fences, no extra text before or after:
-{ "items": [ { "name": "...", "quantity": 1, "size": null, "category": "..." } ] }`
+Ignore store names, headers, totals, prices, discounts, payment lines and anything that is not a grocery product.${langLine}
+
+Respond with ONLY a single JSON object in this exact shape — no markdown fences, no extra text before or after:
+{ "items": [ { "name": "...", "quantity": 1, "size": null, "category": "..." } ] }
+
+RECEIPT TEXT:
+"""
+${receiptText.slice(0, 12000)}
+"""`;
 }
