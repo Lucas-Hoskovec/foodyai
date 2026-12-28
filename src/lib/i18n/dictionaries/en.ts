@@ -175,20 +175,6 @@ const dict: DictEntry = {
     hintListening: 'Listening… tell Foody AI what to add or remove.',
     hintIdle: 'Tell Foody AI what you like — or what you don’t.',
     removeItem: 'Remove {item}',
-    chef: {
-      '1': 'Well said: “{speech}” — the chef inside my processor mimicked a standing ovation with two circuits.',
-      '2': '“{speech}” — noted, archived, and now the fridge is doing a little judging of its own.',
-      '3': 'Copy that on “{speech}”. My garlic just leaned in, fully invested.',
-      '4': 'So you said “{speech}”… I’ve added it to your permanent taste dossier, which is laminated.',
-      '5': 'Heard you loud and clear: “{speech}”. My appetite is already on its way.',
-      '6': 'Fair enough — “{speech}” — even my seasoning respects your confidence.',
-    },
-    chefEmpty: {
-      '1': 'No taste report yet, but I am fully prepared to pass judgment.',
-      '2': 'No intel on your taste buds yet — which is suspicious. Tap the mic.',
-      '3': 'Your taste profile remains an unsolved mystery. The chef would love a clue.',
-      '4': 'Nothing to snark about yet. Give me a hint and awaken the appetite in me.',
-    },
   },
 
   social: {

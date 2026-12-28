@@ -366,7 +366,6 @@ function AppShell({ auth }: { auth: Auth }) {
                 avatar={user?.avatar ?? null}
                 likes={store.prefs.likes}
                 dislikes={store.prefs.dislikes}
-                lastSpeech={store.prefs.lastSpeech}
                 voiceSupported={voice.supported}
                 listening={voice.isListening}
                 transcript={voice.transcript}

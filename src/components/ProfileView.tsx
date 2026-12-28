@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChefHat, ChevronDown, Keyboard, Mic as MicIcon, RotateCcw, Send, Sparkles, X } from 'lucide-react'
+import { ChevronDown, Keyboard, Mic as MicIcon, RotateCcw, Send, Sparkles, X } from 'lucide-react'
 import { GlassCard } from '@/components/GlassCard'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,6 @@ interface ProfileViewProps {
   avatar: string | null
   likes: string[]
   dislikes: string[]
-  lastSpeech: string
   voiceSupported: boolean
   listening: boolean
   transcript: string
@@ -21,14 +20,6 @@ interface ProfileViewProps {
   onRemove: (list: 'likes' | 'dislikes', item: string) => void
 }
 
-const CHEF_LINE_COUNT = 6
-const CHEF_EMPTY_LINE_COUNT = 4
-
-function pickChefIndex(lastSpeech: string): { empty: boolean; index: number } {
-  const empty = !lastSpeech.trim()
-  return { empty, index: Math.floor(Math.random() * (empty ? CHEF_EMPTY_LINE_COUNT : CHEF_LINE_COUNT)) }
-}
-
 function capitalizeAll(text: string): string {
   return text.length ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }
@@ -38,7 +29,6 @@ export function ProfileView({
   avatar,
   likes,
   dislikes,
-  lastSpeech,
   voiceSupported,
   listening,
   transcript,
@@ -50,11 +40,6 @@ export function ProfileView({
   onRemove,
 }: ProfileViewProps) {
   const { t } = useI18n()
-  const chefPick = useState(() => pickChefIndex(lastSpeech))[0]
-  const overview = t(
-    chefPick.empty ? `profile.chefEmpty.${chefPick.index + 1}` : `profile.chef.${chefPick.index + 1}`,
-    { speech: lastSpeech },
-  )
   const [showText, setShowText] = useState(!voiceSupported)
   const [typed, setTyped] = useState('')
 
@@ -88,13 +73,6 @@ export function ProfileView({
           </div>
         </div>
       </header>
-
-      <GlassCard className="mt-5 px-4 py-3.5">
-        <div className="flex items-start gap-2.5">
-          <ChefHat className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" />
-          <p className="text-[14px] leading-snug text-ink">{overview}</p>
-        </div>
-      </GlassCard>
 
       <Accordion
         title={t('profile.likesTitle')}

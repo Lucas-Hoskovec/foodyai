@@ -174,20 +174,6 @@ const dict: DictEntry = {
     hintListening: 'Poslouchám… řekněte Foody AI, co přidat nebo odebrat.',
     hintIdle: 'Řekněte Foody AI, co máte rádi — nebo co nemáte.',
     removeItem: 'Odebrat {item}',
-    chef: {
-      '1': 'Dobře řečeno: „{speech}“ — kuchař v mém procesoru zahrál potlesk vestoje dvěma obvody.',
-      '2': '„{speech}“ — zapsáno, archivováno, a teď si trochu přisuzuje i moje lednice.',
-      '3': 'Rozumím: „{speech}“. Můj česnek se právě naklonil, plně zaujat.',
-      '4': 'Tak jste řekli „{speech}“… Přidal jsem to do vašeho stálého chuťového spisu, který je zalaminovaný.',
-      '5': 'Slyšel jsem vás hlasitě a jasně: „{speech}“. Můj apetit už je na cestě.',
-      '6': 'Dobrá — „{speech}“ — i mé koření respektuje vaši sebedůvěru.',
-    },
-    chefEmpty: {
-      '1': 'Zatím žádná chuťová zpráva, ale jsem plně připraven soudit.',
-      '2': 'Zatím žádné informace o vašich chuťových pohárcích — což je podezřelé. Klepněte na mikrofon.',
-      '3': 'Váš chuťový profil zůstává nevyřešenou záhadou. Kuchař by si přál nápovědu.',
-      '4': 'Zatím není co komentovat. Dejte mi nápovědu a probuďte ve mně apetit.',
-    },
   },
 
   social: {
